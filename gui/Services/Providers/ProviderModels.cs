@@ -50,6 +50,8 @@ public sealed class ProviderAccount
     public decimal Balance { get; init; }
     /// <summary>Currency of Balance and of prices ("USD").</summary>
     public string Currency { get; init; } = "USD";
+    /// <summary>Plan name from the provider, "" when it has none.</summary>
+    public string Tariff { get; init; } = "";
     /// <summary>Extra lines under the balance: (i18n key of the label, value).</summary>
     public List<(string Label, string Value)> Lines { get; init; } = new();
 }

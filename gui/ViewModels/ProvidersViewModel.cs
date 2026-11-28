@@ -248,7 +248,8 @@ public sealed class ProvidersViewModel : ViewModelBase
     public string KeyIntro => I18n.T("providers.key.intro", ProviderName);
     public string KeyHelp => I18n.T(IsAsocks ? "providers.key.help_asocks" : "providers.key.help_proxyline");
     public string ListTitle => I18n.T("providers.list.title", ProviderName.ToUpperInvariant());
-    public string TariffText => I18n.T(IsAsocks ? "providers.tariff.traffic" : "providers.tariff.rent");
+    public string TariffText => _account is { Tariff.Length: > 0 } a ? a.Tariff
+        : I18n.T(IsAsocks ? "providers.tariff.traffic" : "providers.tariff.rent");
 
     public string KeyText { get => _keyText; set => SetProperty(ref _keyText, value ?? ""); }
 
@@ -281,6 +282,7 @@ public sealed class ProvidersViewModel : ViewModelBase
                 AccountLines.Add(new ProviderAccountLine { Label = I18n.T(label), Value = value });
         OnPropertyChanged(nameof(HasAccount));
         OnPropertyChanged(nameof(BalanceText));
+        OnPropertyChanged(nameof(TariffText));
     }
 
     private static string Money(decimal v) => "$" + v.ToString("0.00", CultureInfo.InvariantCulture);

@@ -25,7 +25,9 @@ public sealed class AsocksClient
     public const string SignupUrl = "https://asocks.com/?c=3cN1t8";
     public const string CabinetUrl = "https://asocks.com/?c=3cN1t8";
 
-    private const string Base = "https://api.asocks.com/v2";
+    // PROXYBRIDGE_ASOCKS_API points the client at a local mock for tests and screenshots
+    private static readonly string Base = (Environment.GetEnvironmentVariable("PROXYBRIDGE_ASOCKS_API") is { Length: > 0 } api
+        ? api : "https://api.asocks.com").TrimEnd('/') + "/v2";
     private static readonly HttpClient Http = CreateHttp();
     private readonly string _key;
 
@@ -106,18 +108,18 @@ public sealed class AsocksClient
         if (traffic > 0) lines.Add(("providers.asocks.traffic_left", traffic.ToString("0.##", CultureInfo.InvariantCulture) + " GB"));
         var hold = Json.Dec(b, "balance_hold");
         if (hold > 0) lines.Add(("providers.asocks.hold", "$" + hold.ToString("0.00", CultureInfo.InvariantCulture)));
+        var tariff = "";
         try
         {
             var plan = Json.Prop(await SendAsync(HttpMethod.Get, "/plan/info", ct: ct).ConfigureAwait(false), "message");
-            var tariff = Json.Str(plan, "tariffName");
+            tariff = Json.Str(plan, "tariffName");
             if (tariff.Length == 0) tariff = Json.Str(plan, "tariff");
-            if (tariff.Length > 0) lines.Insert(0, ("providers.tariff", tariff));
         }
         catch (ProviderException ex) when (ex.Code is "api" or "blocked")
         {
             // plan info is optional
         }
-        return new ProviderAccount { Balance = Json.Dec(b, "balance"), Currency = "USD", Lines = lines };
+        return new ProviderAccount { Balance = Json.Dec(b, "balance"), Currency = "USD", Lines = lines, Tariff = tariff };
     }
 
     public async Task<List<ProviderCountry>> GetCountriesAsync(CancellationToken ct = default)
