@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Microsoft.Win32;
 using ProxyBridge.GUI.Controls;
 using ProxyBridge.GUI.Services;
+using ProxyBridge.GUI.Services.Providers;
 
 namespace ProxyBridge.GUI.ViewModels;
 
@@ -57,6 +58,8 @@ public class MainWindowViewModel : ViewModelBase
 
     // Proxies
     private readonly Dictionary<string, string> _proxyLabels = new(StringComparer.Ordinal);
+    /// <summary>Proxy line -> provider id it was imported from (shown as a tag on the row).</summary>
+    private readonly Dictionary<string, string> _proxySources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProxyCheckInfo> _proxyChecks = new(StringComparer.Ordinal);
     private string _newProxyText = "";
 
@@ -91,6 +94,7 @@ public class MainWindowViewModel : ViewModelBase
         ShowProxiesCommand = new RelayCommand(() => ShowPage(AppPage.Proxies));
         ShowStoreCommand = new RelayCommand(() => ShowPage(AppPage.Store));
         Store = new StoreViewModel(AddStoreProxy, raw => FindProxy(raw) != null, () => _mainWindow);
+        Providers = new ProvidersViewModel(AddProviderProxies, raw => FindProxy(raw) != null);
         ShowSettingsCommand = new RelayCommand(() => ShowPage(AppPage.Settings));
 
         MainActionCommand = new RelayCommand(async () => await MainAction());
@@ -171,6 +175,8 @@ public class MainWindowViewModel : ViewModelBase
 
     /// <summary>"Get proxy" page.</summary>
     public StoreViewModel Store { get; }
+    /// <summary>"Proxy providers" window (ASocks, ProxyLine accounts by API key).</summary>
+    public ProvidersViewModel Providers { get; }
     public ICommand ShowSettingsCommand { get; }
     public ICommand MainActionCommand { get; }
     public ICommand AddRuleCommand { get; }
@@ -263,6 +269,38 @@ public class MainWindowViewModel : ViewModelBase
         foreach (var p in Proxies) p.IsEditing = false;
         Page = page;
         if (page == AppPage.Store) _ = Store.OnShownAsync();
+    }
+
+    /// <summary>
+    /// Adds proxies imported from a provider cabinet. Each label is a prefix ("ASocks US"): the proxy gets
+    /// the next free number after it. Returns how many were new; reports the result under the list.
+    /// </summary>
+    private int AddProviderProxies(IReadOnlyList<(string Raw, string Label)> lines, string provider)
+    {
+        var fresh = new List<string>();
+        foreach (var (raw0, prefix) in lines)
+        {
+            var raw = raw0.Trim();
+            if (raw.Length == 0 || FindProxy(raw) != null || fresh.Contains(raw)) continue;
+            var n = 1;
+            while (_proxyLabels.Values.Contains($"{prefix} {n}") || Proxies.Any(p => p.Label == $"{prefix} {n}")) n++;
+            _proxyLabels[raw] = $"{prefix} {n}";
+            _proxySources[raw] = provider;
+            fresh.Add(raw);
+        }
+        var (added, _, _) = AddLines(fresh);
+        foreach (var raw in fresh.Where(r => added.All(a => a.Raw != r)))
+        {
+            _proxyLabels.Remove(raw);
+            _proxySources.Remove(raw);
+        }
+        if (added.Count > 0)
+        {
+            ProxiesStatus.Set("providers.imported", StatusKind.Success, added.Count, ProviderNames.Display(provider));
+            _ = CheckMany(added);
+            ShowPage(AppPage.Proxies);
+        }
+        return added.Count;
     }
 
     /// <summary>Adds a proxy bought in the store to the list and checks it. False when it was already there.</summary>
@@ -394,6 +432,7 @@ public class MainWindowViewModel : ViewModelBase
     {
         var item = new ProxyItem(raw, parsed);
         if (_proxyLabels.TryGetValue(raw, out var l)) item.Label = l;
+        if (_proxySources.TryGetValue(raw, out var src)) item.Source = src;
         if (_proxyChecks.TryGetValue(raw, out var c)) item.Check = c;
         return item;
     }
@@ -521,6 +560,7 @@ public class MainWindowViewModel : ViewModelBase
             if (choice != null) ProxyChoices.Remove(choice);
             Proxies.RemoveAt(index);
             _proxyLabels.Remove(item.Raw);
+            _proxySources.Remove(item.Raw);
             _proxyChecks.Remove(item.Raw);
         }
         finally
@@ -528,6 +568,7 @@ public class MainWindowViewModel : ViewModelBase
             _loading = false;
         }
         SaveSettings();
+        Providers.RefreshInList();
         ProxiesStatus.Set(usedByRules ? "proxies.deleted_rules" : "proxies.deleted", StatusKind.Neutral, item.Name);
         OnRulesChanged();
     }
@@ -1586,6 +1627,10 @@ public class MainWindowViewModel : ViewModelBase
             foreach (var kv in config.ProxyLabels ?? new())
                 if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
                     _proxyLabels[kv.Key.Trim()] = kv.Value.Trim();
+            _proxySources.Clear();
+            foreach (var kv in config.ProxySources ?? new())
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                    _proxySources[kv.Key.Trim()] = kv.Value.Trim();
             _proxyChecks.Clear();
             foreach (var kv in config.ProxyChecks ?? new())
                 if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null)
@@ -1677,6 +1722,9 @@ public class MainWindowViewModel : ViewModelBase
             config.LoadedProxyList = Proxies.Select(p => p.Raw).ToList();
             config.ProxyMappings = Rules.Where(r => r.HasApp).Select(r => r.Mapping).ToList();
             config.ProxyLabels = new Dictionary<string, string>(_proxyLabels, StringComparer.Ordinal);
+            config.ProxySources = Proxies
+                .Where(p => _proxySources.ContainsKey(p.Raw))
+                .ToDictionary(p => p.Raw, p => _proxySources[p.Raw], StringComparer.Ordinal);
             config.ProxyChecks = Proxies
                 .Where(p => _proxyChecks.ContainsKey(p.Raw))
                 .ToDictionary(p => p.Raw, p => _proxyChecks[p.Raw], StringComparer.Ordinal);

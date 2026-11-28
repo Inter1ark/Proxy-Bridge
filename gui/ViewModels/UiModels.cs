@@ -92,6 +92,22 @@ public sealed class ProxyItem : ViewModelBase
         }
     }
 
+    private string _source = "";
+
+    /// <summary>Provider id the proxy was imported from ("" for proxies added by hand).</summary>
+    public string Source
+    {
+        get => _source;
+        set
+        {
+            if (!SetProperty(ref _source, value ?? "")) return;
+            OnPropertyChanged(nameof(HasSource));
+            OnPropertyChanged(nameof(SourceText));
+        }
+    }
+    public bool HasSource => _source.Length > 0;
+    public string SourceText => ProxyBridge.GUI.Services.Providers.ProviderNames.Display(_source).ToUpperInvariant();
+
     /// <summary>Display name: custom name, else the checked city, else the host.</summary>
     public string Name =>
         _label.Length > 0 ? _label

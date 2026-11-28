@@ -6,6 +6,7 @@
         xmlns:i="using:ProxyBridge.GUI.Services"
         xmlns:c="using:ProxyBridge.GUI.Controls"
         xmlns:p="using:ProxyBridge.GUI.Views.Pages"
+        xmlns:v="using:ProxyBridge.GUI.Views"
         mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="800"
         x:Class="ProxyBridge.GUI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -110,6 +111,9 @@
                     </TextBlock>
                 </Grid>
             </Border>
+
+            <!-- ================= Proxy providers (over everything below the title bar) ================= -->
+            <v:ProvidersOverlay Grid.Row="1" Grid.RowSpan="3"/>
         </Grid>
     </Border>
 </Window>

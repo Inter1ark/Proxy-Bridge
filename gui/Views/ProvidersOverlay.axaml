@@ -1,0 +1,563 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ProxyBridge.GUI.ViewModels"
+             xmlns:pr="using:ProxyBridge.GUI.Services.Providers"
+             xmlns:i="using:ProxyBridge.GUI.Services"
+             xmlns:c="using:ProxyBridge.GUI.Controls"
+             x:Class="ProxyBridge.GUI.Views.ProvidersOverlay"
+             x:DataType="vm:MainWindowViewModel"
+             x:CompileBindings="True">
+
+    <UserControl.Styles>
+        <Style Selector="Border.pcard">
+            <Setter Property="Background" Value="#0E1426"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Padding" Value="20,16"/>
+        </Style>
+        <Style Selector="TextBlock.flabel">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="LetterSpacing" Value="0.6"/>
+            <Setter Property="Foreground" Value="{StaticResource PbMutedBrush}"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+        <Style Selector="Button.seg.opt">
+            <Setter Property="Height" Value="NaN"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ComboBox.pick">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="MaxDropDownHeight" Value="340"/>
+        </Style>
+        <Style Selector="Border.rrow">
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="0,9"/>
+        </Style>
+        <Style Selector="Button.back">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Foreground" Value="#9DB3FF"/>
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.back:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="CountryTpl" x:DataType="pr:ProviderCountry">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <c:FlagImage CountryCode="{Binding Code}" Width="20" Height="14" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="GeoTpl" x:DataType="pr:ProviderGeo">
+            <TextBlock Text="{Binding Display}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+        <DataTemplate x:Key="OptTpl" x:DataType="vm:ProviderOption">
+            <TextBlock Text="{Binding Text}" VerticalAlignment="Center"/>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- dimmed backdrop over the whole window; it swallows clicks -->
+    <Border Background="#C2050810" IsVisible="{Binding Providers.IsOpen}">
+        <Panel>
+
+            <!-- ===================== 1. Choose a provider ===================== -->
+            <Border Classes="pcard" Width="980" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding Providers.IsListScreen}">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                    <Border Grid.Row="0" BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="30,20">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="title" FontSize="28" Text="{i:Tr providers.title_caps}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="pb icon" Command="{Binding Providers.CloseCommand}">
+                                <c:Icon Data="{StaticResource IcoClose}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <TextBlock Grid.Row="1" Classes="mono" FontSize="13" LineHeight="21" TextWrapping="Wrap" Margin="30,22,30,18"
+                               Foreground="{StaticResource PbTextBrush}" Text="{i:Tr providers.intro}"/>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,18,*" Margin="30,0,30,0">
+                        <!-- ASocks -->
+                        <Border Grid.Column="0" Classes="panel" Padding="0">
+                            <Grid RowDefinitions="150,Auto">
+                                <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1">
+                                    <Image Source="/Assets/Providers/asocks.png" Height="58" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Row="1" Margin="22,18,22,20" Spacing="12">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Classes="name" FontSize="22" Text="ASocks" VerticalAlignment="Center"/>
+                                        <Border Classes="chip success" IsVisible="{Binding Providers.AsocksConnected}" VerticalAlignment="Center">
+                                            <TextBlock Text="{i:Tr providers.connected_caps}"/>
+                                        </Border>
+                                        <Border Classes="chip" IsVisible="{Binding Providers.AsocksNotConnected}" VerticalAlignment="Center">
+                                            <TextBlock Text="{i:Tr providers.not_connected_caps}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Classes="mono" FontSize="12.5" LineHeight="19" TextWrapping="Wrap"
+                                               Foreground="{StaticResource PbTextBrush}" Text="{i:Tr providers.asocks.desc}"/>
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}"><Run Text="■ " Foreground="{StaticResource PbAccentBrush}"/><Run Text="{i:Tr providers.asocks.p1}"/></TextBlock>
+                                        <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}"><Run Text="■ " Foreground="{StaticResource PbAccentBrush}"/><Run Text="{i:Tr providers.asocks.p2}"/></TextBlock>
+                                        <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}"><Run Text="■ " Foreground="{StaticResource PbAccentBrush}"/><Run Text="{i:Tr providers.asocks.p3}"/></TextBlock>
+                                    </StackPanel>
+                                    <Button Classes="pb primary" HorizontalAlignment="Stretch" Command="{Binding Providers.ChooseCommand}" CommandParameter="asocks">
+                                        <StackPanel>
+                                            <TextBlock Text="{i:Tr providers.connect}" IsVisible="{Binding Providers.AsocksNotConnected}"/>
+                                            <TextBlock Text="{i:Tr providers.open}" IsVisible="{Binding Providers.AsocksConnected}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <!-- ProxyLine -->
+                        <Border Grid.Column="2" Classes="panel" Padding="0">
+                            <Grid RowDefinitions="150,Auto">
+                                <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1">
+                                    <Image Source="/Assets/Providers/proxyline.png" Height="66" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Row="1" Margin="22,18,22,20" Spacing="12">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Classes="name" FontSize="22" Text="ProxyLine" VerticalAlignment="Center"/>
+                                        <Border Classes="chip success" IsVisible="{Binding Providers.ProxyLineConnected}" VerticalAlignment="Center">
+                                            <TextBlock Text="{i:Tr providers.connected_caps}"/>
+                                        </Border>
+                                        <Border Classes="chip" IsVisible="{Binding Providers.ProxyLineNotConnected}" VerticalAlignment="Center">
+                                            <TextBlock Text="{i:Tr providers.not_connected_caps}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Classes="mono" FontSize="12.5" LineHeight="19" TextWrapping="Wrap"
+                                               Foreground="{StaticResource PbTextBrush}" Text="{i:Tr providers.proxyline.desc}"/>
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}"><Run Text="■ " Foreground="{StaticResource PbAccentBrush}"/><Run Text="{i:Tr providers.proxyline.p1}"/></TextBlock>
+                                        <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}"><Run Text="■ " Foreground="{StaticResource PbAccentBrush}"/><Run Text="{i:Tr providers.proxyline.p2}"/></TextBlock>
+                                        <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}"><Run Text="■ " Foreground="{StaticResource PbAccentBrush}"/><Run Text="{i:Tr providers.proxyline.p3}"/></TextBlock>
+                                    </StackPanel>
+                                    <Button Classes="pb outline" HorizontalAlignment="Stretch" Command="{Binding Providers.ChooseCommand}" CommandParameter="proxyline">
+                                        <StackPanel>
+                                            <TextBlock Text="{i:Tr providers.connect}" IsVisible="{Binding Providers.ProxyLineNotConnected}"/>
+                                            <TextBlock Text="{i:Tr providers.open}" IsVisible="{Binding Providers.ProxyLineConnected}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <TextBlock Grid.Row="3" Classes="mono" FontSize="11.5" LineHeight="18" TextWrapping="Wrap" Margin="30,16,30,22"
+                               Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr providers.footnote}"/>
+                </Grid>
+            </Border>
+
+            <!-- ===================== 2. API key ===================== -->
+            <Border Classes="pcard" Width="720" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding Providers.IsKeyScreen}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="30,16">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Button Classes="back" Command="{Binding Providers.BackCommand}" VerticalAlignment="Center">
+                                <TextBlock><Run Text="← "/><Run Text="{i:Tr providers.back}"/></TextBlock>
+                            </Button>
+                            <Button Grid.Column="1" Classes="pb icon" Command="{Binding Providers.CloseCommand}">
+                                <c:Icon Data="{StaticResource IcoClose}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="30,28,30,28" Spacing="16">
+                        <Panel Height="76">
+                            <Image Source="/Assets/Providers/asocks.png" Height="60" HorizontalAlignment="Center" IsVisible="{Binding Providers.IsAsocks}"/>
+                            <Image Source="/Assets/Providers/proxyline.png" Height="70" HorizontalAlignment="Center" IsVisible="{Binding Providers.IsProxyLine}"/>
+                        </Panel>
+                        <TextBlock Classes="mono" FontSize="13" LineHeight="21" TextWrapping="Wrap" TextAlignment="Center"
+                                   Foreground="{StaticResource PbTextBrush}" Text="{Binding Providers.KeyIntro}"/>
+                        <TextBlock Classes="flabel" Text="{Binding Providers.KeyLabel}" Margin="0,6,0,-8"/>
+                        <TextBox Classes="mono" Height="46" FontSize="14" PasswordChar="•" RevealPassword="False"
+                                 Text="{Binding Providers.KeyText}" Watermark="{i:Tr providers.key.placeholder}"
+                                 KeyDown="OnKeyBoxKeyDown"/>
+                        <Grid ColumnDefinitions="*,12,Auto">
+                            <Button Classes="pb primary" HorizontalAlignment="Stretch" Height="46"
+                                    IsEnabled="{Binding Providers.NotBusy}" Command="{Binding Providers.ConnectCommand}">
+                                <TextBlock Text="{i:Tr providers.connect}"/>
+                            </Button>
+                            <Button Grid.Column="2" Classes="pb outline" Height="46" Padding="20,0" Command="{Binding Providers.GetKeyCommand}">
+                                <StackPanel>
+                                    <TextBlock Text="{i:Tr providers.get_key}"/>
+                                    <c:Icon Data="{StaticResource IcoArrowUpRight}"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <Border Classes="notice"
+                                Classes.success="{Binding Providers.KeyStatus.IsSuccess}"
+                                Classes.warning="{Binding Providers.KeyStatus.IsWarning}"
+                                Classes.danger="{Binding Providers.KeyStatus.IsError}"
+                                IsVisible="{Binding Providers.KeyStatus.HasText}">
+                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Providers.KeyStatus.Text}"/>
+                        </Border>
+                        <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="1" CornerRadius="3" Padding="18,14">
+                            <TextBlock Classes="mono" FontSize="12" LineHeight="20" TextWrapping="Wrap"
+                                       Foreground="{StaticResource PbText2Brush}" Text="{Binding Providers.KeyHelp}"/>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===================== 3. Cabinet ===================== -->
+            <Border Classes="pcard" Margin="24,14" MaxWidth="1180" MaxHeight="900"
+                    IsVisible="{Binding Providers.IsCabinetScreen}">
+                <Grid RowDefinitions="Auto,*">
+                    <!-- header -->
+                    <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="26,8">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+                            <Button Classes="back" Command="{Binding Providers.BackCommand}" VerticalAlignment="Center">
+                                <TextBlock><Run Text="← "/><Run Text="{i:Tr providers.back}"/></TextBlock>
+                            </Button>
+                            <Panel Grid.Column="1" Margin="30,0,14,0" Height="40">
+                                <Image Source="/Assets/Providers/asocks.png" Height="34" IsVisible="{Binding Providers.IsAsocks}" VerticalAlignment="Center"/>
+                                <Image Source="/Assets/Providers/proxyline.png" Height="38" IsVisible="{Binding Providers.IsProxyLine}" VerticalAlignment="Center"/>
+                            </Panel>
+                            <Border Grid.Column="2" Classes="chip success" VerticalAlignment="Center">
+                                <TextBlock Text="{i:Tr providers.connected_caps}"/>
+                            </Border>
+                            <Button Grid.Column="4" Classes="pb ghost sm" Margin="0,0,10,0" Command="{Binding Providers.DisconnectCommand}">
+                                <TextBlock Text="{i:Tr providers.disconnect}" Foreground="{StaticResource PbMutedBrush}"/>
+                            </Button>
+                            <Button Grid.Column="5" Classes="pb icon" Command="{Binding Providers.CloseCommand}">
+                                <c:Icon Data="{StaticResource IcoClose}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1" ColumnDefinitions="400,20,*" Margin="26,16,26,18">
+
+                        <!-- ===== left: balance + create ===== -->
+                        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="14" Margin="0,0,12,0">
+                                <Border Classes="panel">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Classes="hdr" Text="{i:Tr providers.balance_caps}"/>
+                                        <StackPanel Spacing="0">
+                                            <TextBlock Classes="title" FontSize="38" LineHeight="44" Text="{Binding Providers.BalanceText}"/>
+                                            <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbText2Brush}" Text="{i:Tr providers.balance_sub}"/>
+                                        </StackPanel>
+                                        <Border Classes="hline"/>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource PbText2Brush}" Text="{i:Tr providers.tariff}"/>
+                                            <TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Foreground="{StaticResource PbTextBrush}" Text="{Binding Providers.TariffText}"/>
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Providers.AccountLines}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ProviderAccountLine">
+                                                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                                                        <TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource PbText2Brush}" Text="{Binding Label}"/>
+                                                        <TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Foreground="{StaticResource PbTextBrush}" Text="{Binding Value}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource PbText2Brush}" Text="{i:Tr providers.in_cabinet}"/>
+                                            <TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Foreground="{StaticResource PbTextBrush}" Text="{Binding Providers.ProxyCountText}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,10,Auto" Margin="0,4,0,0">
+                                            <Button Classes="pb outline" HorizontalAlignment="Stretch" Command="{Binding Providers.TopUpCommand}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{i:Tr providers.topup}"/>
+                                                    <c:Icon Data="{StaticResource IcoArrowUpRight}"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="2" Classes="pb outline" Width="46" Padding="0"
+                                                    IsEnabled="{Binding !Providers.ListLoading}"
+                                                    Command="{Binding Providers.RefreshCommand}" ToolTip.Tip="{i:Tr providers.refresh_tip}">
+                                                <c:Icon Data="{StaticResource IcoRefresh}"/>
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- create: ASocks -->
+                                <Border Classes="panel" IsVisible="{Binding Providers.IsAsocks}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="hdr" Text="{i:Tr providers.create_caps}" Margin="0,0,0,2"/>
+                                        <TextBlock Classes="flabel" Text="{i:Tr providers.f.type}"/>
+                                        <Border Classes="segmented">
+                                            <Grid ColumnDefinitions="*,*,*">
+                                                <Button Grid.Column="0" Classes="seg opt" Classes.active="{Binding Providers.IsResidential}"
+                                                        Command="{Binding Providers.SetAsocksKindCommand}" CommandParameter="residential">
+                                                    <TextBlock Text="{i:Tr providers.kind.residential}" TextTrimming="CharacterEllipsis"/>
+                                                </Button>
+                                                <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Providers.IsMobile}"
+                                                        Command="{Binding Providers.SetAsocksKindCommand}" CommandParameter="mobile">
+                                                    <TextBlock Text="{i:Tr providers.kind.mobile}" TextTrimming="CharacterEllipsis"/>
+                                                </Button>
+                                                <Button Grid.Column="2" Classes="seg opt" Classes.active="{Binding Providers.IsCorporate}"
+                                                        Command="{Binding Providers.SetAsocksKindCommand}" CommandParameter="corporate">
+                                                    <TextBlock Text="{i:Tr providers.kind.corporate}" TextTrimming="CharacterEllipsis"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Classes="flabel" Text="{i:Tr providers.f.country}"/>
+                                        <ComboBox Classes="pick" ItemsSource="{Binding Providers.Countries}" SelectedItem="{Binding Providers.AsocksCountry}"
+                                                  ItemTemplate="{StaticResource CountryTpl}"/>
+                                        <Grid ColumnDefinitions="*,12,*">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.region}"/>
+                                                <ComboBox Classes="pick" ItemsSource="{Binding Providers.States}" SelectedItem="{Binding Providers.AsocksState}"
+                                                          ItemTemplate="{StaticResource GeoTpl}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.city}"/>
+                                                <ComboBox Classes="pick" ItemsSource="{Binding Providers.Cities}" SelectedItem="{Binding Providers.AsocksCity}"
+                                                          IsEnabled="{Binding Providers.HasStateChosen}" ItemTemplate="{StaticResource GeoTpl}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Classes="flabel" Text="{i:Tr providers.f.rotation}"/>
+                                        <Border Classes="segmented">
+                                            <Grid ColumnDefinitions="*,*,*">
+                                                <Button Grid.Column="0" Classes="seg opt" Classes.active="{Binding Providers.IsStatic}"
+                                                        Command="{Binding Providers.SetAsocksRotationCommand}" CommandParameter="static">
+                                                    <TextBlock Text="{i:Tr providers.rot.static}" TextTrimming="CharacterEllipsis"/>
+                                                </Button>
+                                                <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Providers.IsInterval}"
+                                                        Command="{Binding Providers.SetAsocksRotationCommand}" CommandParameter="interval">
+                                                    <TextBlock Text="{i:Tr providers.rot.interval}" TextTrimming="CharacterEllipsis"/>
+                                                </Button>
+                                                <Button Grid.Column="2" Classes="seg opt" Classes.active="{Binding Providers.IsPerRequest}"
+                                                        Command="{Binding Providers.SetAsocksRotationCommand}" CommandParameter="request">
+                                                    <TextBlock Text="{i:Tr providers.rot.request}" TextTrimming="CharacterEllipsis"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Spacing="8" IsVisible="{Binding Providers.IsInterval}">
+                                            <TextBlock Classes="flabel" Text="{i:Tr providers.f.ttl}"/>
+                                            <TextBox Classes="mono" Height="40" Width="120" HorizontalAlignment="Left" Text="{Binding Providers.AsocksTtl}"/>
+                                        </StackPanel>
+                                        <Grid ColumnDefinitions="*,12,*">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.protocol}"/>
+                                                <Border Classes="segmented">
+                                                    <Grid ColumnDefinitions="*,*">
+                                                        <Button Classes="seg opt" Classes.active="{Binding Providers.ImportSocks}"
+                                                                Command="{Binding Providers.SetProtocolCommand}" CommandParameter="socks5">
+                                                            <TextBlock Text="SOCKS5"/>
+                                                        </Button>
+                                                        <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Providers.ImportHttp}"
+                                                                Command="{Binding Providers.SetProtocolCommand}" CommandParameter="http">
+                                                            <TextBlock Text="HTTP"/>
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.count}"/>
+                                                <ComboBox Classes="pick" ItemsSource="{Binding Providers.Counts}" SelectedItem="{Binding Providers.Count}"
+                                                          ItemTemplate="{StaticResource OptTpl}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <CheckBox Margin="0,6,0,0" IsChecked="{Binding Providers.AsocksUdp}">
+                                            <TextBlock Classes="mono" FontSize="12.5" Text="{i:Tr providers.udp}"/>
+                                        </CheckBox>
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.pay}"/>
+                                                <TextBlock Classes="title" FontSize="24" Text="{i:Tr providers.pay_traffic}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="pb primary" Padding="22,0" VerticalAlignment="Bottom"
+                                                    IsEnabled="{Binding Providers.CanCreate}" Command="{Binding Providers.CreateCommand}">
+                                                <StackPanel>
+                                                    <c:Icon Data="{StaticResource IcoPlus}"/>
+                                                    <TextBlock Text="{i:Tr providers.create}"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                        <TextBlock Classes="mono" FontSize="11.5" LineHeight="17" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr providers.pay_traffic_hint}"/>
+                                        <Border Classes="notice" Margin="0,4,0,0"
+                                                Classes.success="{Binding Providers.CreateStatus.IsSuccess}"
+                                                Classes.warning="{Binding Providers.CreateStatus.IsWarning}"
+                                                Classes.danger="{Binding Providers.CreateStatus.IsError}"
+                                                IsVisible="{Binding Providers.CreateStatus.HasText}">
+                                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Providers.CreateStatus.Text}"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- create: ProxyLine -->
+                                <Border Classes="panel" IsVisible="{Binding Providers.IsProxyLine}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="hdr" Text="{i:Tr providers.buy_caps}" Margin="0,0,0,2"/>
+                                        <TextBlock Classes="flabel" Text="{i:Tr providers.f.type}"/>
+                                        <Border Classes="segmented">
+                                            <Grid ColumnDefinitions="*,*,*">
+                                                <Button Grid.Column="0" Classes="seg opt" Classes.active="{Binding Providers.IsIpv4}"
+                                                        Command="{Binding Providers.SetProductCommand}" CommandParameter="ipv4">
+                                                    <TextBlock Text="IPv4"/>
+                                                </Button>
+                                                <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Providers.IsShared}"
+                                                        Command="{Binding Providers.SetProductCommand}" CommandParameter="shared">
+                                                    <TextBlock Text="IPv4 Shared"/>
+                                                </Button>
+                                                <Button Grid.Column="2" Classes="seg opt" Classes.active="{Binding Providers.IsIpv6}"
+                                                        Command="{Binding Providers.SetProductCommand}" CommandParameter="ipv6">
+                                                    <TextBlock Text="IPv6"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <Grid ColumnDefinitions="*,12,*">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.country}"/>
+                                                <ComboBox Classes="pick" ItemsSource="{Binding Providers.Countries}" SelectedItem="{Binding Providers.ProxyLineCountry}"
+                                                          ItemTemplate="{StaticResource CountryTpl}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.period}"/>
+                                                <ComboBox Classes="pick" ItemsSource="{Binding Providers.Periods}" SelectedItem="{Binding Providers.ProxyLinePeriod}"
+                                                          ItemTemplate="{StaticResource OptTpl}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,12,*">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.protocol}"/>
+                                                <Border Classes="segmented">
+                                                    <Grid ColumnDefinitions="*,*">
+                                                        <Button Classes="seg opt" Classes.active="{Binding Providers.ImportSocks}"
+                                                                Command="{Binding Providers.SetProtocolCommand}" CommandParameter="socks5">
+                                                            <TextBlock Text="SOCKS5"/>
+                                                        </Button>
+                                                        <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Providers.ImportHttp}"
+                                                                Command="{Binding Providers.SetProtocolCommand}" CommandParameter="http">
+                                                            <TextBlock Text="HTTP"/>
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="6">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.count}"/>
+                                                <ComboBox Classes="pick" ItemsSource="{Binding Providers.Counts}" SelectedItem="{Binding Providers.Count}"
+                                                          ItemTemplate="{StaticResource OptTpl}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding Providers.NotConfirming}">
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Classes="flabel" Text="{i:Tr providers.f.pay}"/>
+                                                <TextBlock Classes="title" FontSize="26" Text="{Binding Providers.PriceText}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="pb primary" Padding="22,0" VerticalAlignment="Bottom"
+                                                    IsEnabled="{Binding Providers.CanCreate}" Command="{Binding Providers.CreateCommand}">
+                                                <StackPanel>
+                                                    <c:Icon Data="{StaticResource IcoPlus}"/>
+                                                    <TextBlock Text="{i:Tr providers.buy}"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                        <Border Classes="notice warning" IsVisible="{Binding Providers.Confirming}" Margin="0,8,0,0">
+                                            <StackPanel Spacing="10">
+                                                <TextBlock Classes="mono" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Providers.ConfirmText}"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Classes="pb primary sm" IsEnabled="{Binding Providers.NotBusy}" Command="{Binding Providers.CreateCommand}">
+                                                        <TextBlock Text="{i:Tr providers.confirm_buy}"/>
+                                                    </Button>
+                                                    <Button Classes="pb outline sm" Command="{Binding Providers.CancelConfirmCommand}">
+                                                        <TextBlock Text="{i:Tr providers.cancel}"/>
+                                                    </Button>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Classes="mono" FontSize="11.5" LineHeight="17" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr providers.pl.white}"/>
+                                        <Border Classes="notice" Margin="0,4,0,0"
+                                                Classes.success="{Binding Providers.CreateStatus.IsSuccess}"
+                                                Classes.warning="{Binding Providers.CreateStatus.IsWarning}"
+                                                Classes.danger="{Binding Providers.CreateStatus.IsError}"
+                                                IsVisible="{Binding Providers.CreateStatus.HasText}">
+                                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Providers.CreateStatus.Text}"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- ===== right: proxies in the cabinet ===== -->
+                        <Border Grid.Column="2" Classes="panel">
+                            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                                    <TextBlock Classes="hdr" Text="{Binding Providers.ListTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <Button Grid.Column="1" Classes="pb primary sm" IsEnabled="{Binding Providers.CanImport}"
+                                            Command="{Binding Providers.ImportCommand}">
+                                        <StackPanel>
+                                            <c:Icon Data="{StaticResource IcoDownload}"/>
+                                            <TextBlock Text="{Binding Providers.ImportText}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                                <Border Grid.Row="1" BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8"
+                                        IsVisible="{Binding Providers.HasRows}">
+                                    <Button Classes="pb link" HorizontalAlignment="Left" Command="{Binding Providers.SelectAllCommand}">
+                                        <TextBlock FontSize="12.5" Text="{i:Tr providers.select_all}"/>
+                                    </Button>
+                                </Border>
+                                <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                        <StackPanel Spacing="10" Margin="0,30" IsVisible="{Binding Providers.ListLoading}">
+                                            <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3"/>
+                                            <TextBlock Classes="mono" FontSize="12" Text="{i:Tr providers.list.loading}"/>
+                                        </StackPanel>
+                                        <TextBlock Classes="mono" FontSize="12.5" Margin="0,30" TextWrapping="Wrap" IsVisible="{Binding Providers.HasNoRows}"
+                                                   Foreground="{StaticResource PbText2Brush}" Text="{i:Tr providers.list.empty}"/>
+                                        <ItemsControl ItemsSource="{Binding Providers.Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ProviderProxyRow">
+                                                    <Border Classes="rrow">
+                                                        <Grid ColumnDefinitions="34,34,*,Auto,Auto">
+                                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center"/>
+                                                            <c:FlagImage Grid.Column="1" CountryCode="{Binding CountryCode}" Width="22" Height="16" VerticalAlignment="Center"/>
+                                                            <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center" Margin="4,0,10,0">
+                                                                <TextBlock Classes="mono" FontSize="13.5" Foreground="{StaticResource PbTextBrush}" Text="{Binding Address}"/>
+                                                                <TextBlock Classes="mono" FontSize="11.5" Foreground="{StaticResource PbText2Brush}" TextTrimming="CharacterEllipsis" Text="{Binding Details}"/>
+                                                            </StackPanel>
+                                                            <Border Grid.Column="3" Classes="chip" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                                <TextBlock Text="{Binding Protocol}"/>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="4" Classes="mono" FontSize="12" Width="130" TextAlignment="Right" VerticalAlignment="Center"
+                                                                       Foreground="{StaticResource PbText2Brush}" Text="{Binding StateText}"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                                <StackPanel Grid.Row="3" Spacing="10" Margin="0,14,0,0">
+                                    <Border Classes="notice"
+                                            Classes.success="{Binding Providers.CabinetStatus.IsSuccess}"
+                                            Classes.warning="{Binding Providers.CabinetStatus.IsWarning}"
+                                            Classes.danger="{Binding Providers.CabinetStatus.IsError}"
+                                            IsVisible="{Binding Providers.CabinetStatus.HasText}">
+                                        <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Providers.CabinetStatus.Text}"/>
+                                    </Border>
+                                    <TextBlock Classes="mono" FontSize="11.5" LineHeight="18" TextWrapping="Wrap"
+                                               Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr providers.import_hint}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Panel>
+    </Border>
+</UserControl>

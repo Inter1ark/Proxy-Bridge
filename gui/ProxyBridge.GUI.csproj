@@ -20,11 +20,13 @@
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />
     <!-- Country flags 48x36 (flagcdn.com, public domain), see Assets/Flags/README.txt -->
     <AvaloniaResource Include="Assets\Flags\*.png" />
+    <AvaloniaResource Include="Assets\Providers\*.png" />
   </ItemGroup>
 
   <!-- UI strings: Assets/i18n/ru.json and en.json, loaded by Services/I18n.cs as "i18n.<lang>.json" -->
   <ItemGroup>
     <EmbeddedResource Include="Assets\i18n\*.json" LogicalName="i18n.%(Filename).json" />
+    <EmbeddedResource Include="Assets\countries.json" LogicalName="countries.json" />
   </ItemGroup>
 
   <ItemGroup>

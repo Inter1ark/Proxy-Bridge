@@ -98,9 +98,14 @@
                                     <!-- name, type, address, login -->
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3" Margin="0,0,12,0">
                                         <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left" IsVisible="{Binding IsNotEditing}">
-                                            <TextBlock Grid.Column="0" Classes="name" FontSize="17" VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Text="{Binding Name}" ToolTip.Tip="{Binding Name}"/>
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Classes="name" FontSize="17" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Text="{Binding Name}" ToolTip.Tip="{Binding Name}"/>
+                                                <Border Classes="chip accent" Padding="6,0,6,1" VerticalAlignment="Center" IsVisible="{Binding HasSource}">
+                                                    <TextBlock FontSize="10.5" Text="{Binding SourceText}"/>
+                                                </Border>
+                                            </StackPanel>
                                             <Button Grid.Column="1" Classes="pb icon rename" Margin="4,0,0,0" VerticalAlignment="Center"
                                                     Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).StartRenameCommand}"
                                                     CommandParameter="{Binding}"
@@ -183,7 +188,8 @@
 
         <!-- ===================== Add ===================== -->
         <Border Grid.Column="1" BorderBrush="{StaticResource PbLineBrush}" BorderThickness="1,0,0,0">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid RowDefinitions="*,Auto">
+            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="24,22,24,20" Spacing="12">
                     <TextBlock Classes="hdr" Text="{i:Tr proxies.add_title_caps}"/>
                     <TextBox Classes="mono" AcceptsReturn="True" TextWrapping="Wrap" Height="96"
@@ -225,6 +231,35 @@
                                Foreground="{StaticResource PbText2Brush}" Text="{i:Tr proxies.check_help}"/>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- proxy providers -->
+            <Border Grid.Row="1" Margin="24,8,24,20" Padding="20,18" CornerRadius="4" Background="#101A3A"
+                    BorderBrush="#2A3C7A" BorderThickness="1">
+                <StackPanel Spacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Classes="hdr" Text="{i:Tr providers.card.title_caps}" VerticalAlignment="Center"/>
+                        <Border Background="{StaticResource PbAccentBrush}" CornerRadius="2" Padding="6,1" VerticalAlignment="Center">
+                            <TextBlock Text="NEW" FontSize="10" FontWeight="Bold" Foreground="White"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Classes="mono" FontSize="12" LineHeight="19" TextWrapping="Wrap"
+                               Foreground="{StaticResource PbTextBrush}" Text="{i:Tr providers.card.text}"/>
+                    <Button Classes="pb primary" HorizontalAlignment="Stretch" Command="{Binding Providers.OpenCommand}"
+                            AutomationProperties.AutomationId="OpenProviders">
+                        <StackPanel>
+                            <c:Icon Data="{StaticResource IcoKey}"/>
+                            <TextBlock Text="{i:Tr providers.card.open}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" Spacing="14">
+                        <TextBlock Classes="mono" FontSize="11" LetterSpacing="0.6" Foreground="{StaticResource PbMutedBrush}"
+                                   VerticalAlignment="Center" Text="{i:Tr providers.card.partners}"/>
+                        <Image Source="/Assets/Providers/asocks.png" Height="20" VerticalAlignment="Center"/>
+                        <Image Source="/Assets/Providers/proxyline.png" Height="24" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+          </Grid>
         </Border>
     </Grid>
 </UserControl>

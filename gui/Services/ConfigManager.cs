@@ -48,6 +48,10 @@ public class AppConfig
     public List<AppProxyMapping> ProxyMappings { get; set; } = new();
     /// <summary>Display names of proxies: proxy string -> label ("Amsterdam", "Frankfurt, DE"). Filled after a successful check or by renaming.</summary>
     public Dictionary<string, string> ProxyLabels { get; set; } = new();
+    /// <summary>Proxy line -> provider id it was imported from ("asocks", "proxyline").</summary>
+    public Dictionary<string, string> ProxySources { get; set; } = new();
+    /// <summary>Provider id -> API key, protected (see ProviderKeyStore).</summary>
+    public Dictionary<string, string> ProviderKeys { get; set; } = new();
 
     // License cache (see Services/LicenseService.cs and docs/LICENSE_API.md)
     public string LicenseKey { get; set; } = "";
