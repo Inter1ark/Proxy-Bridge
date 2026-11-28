@@ -184,7 +184,7 @@
                             <Image Source="/Assets/Providers/asocks.png" Height="60" HorizontalAlignment="Center" IsVisible="{Binding Providers.IsAsocks}"/>
                             <Image Source="/Assets/Providers/proxyline.png" Height="70" HorizontalAlignment="Center" IsVisible="{Binding Providers.IsProxyLine}"/>
                         </Panel>
-                        <TextBlock Classes="mono" FontSize="13" LineHeight="21" TextWrapping="Wrap" TextAlignment="Center"
+                        <TextBlock Classes="mono" FontSize="13" LineHeight="21" TextWrapping="Wrap" TextAlignment="Center" Margin="24,0"
                                    Foreground="{StaticResource PbTextBrush}" Text="{Binding Providers.KeyIntro}"/>
                         <TextBlock Classes="flabel" Text="{Binding Providers.KeyLabel}" Margin="0,6,0,-8"/>
                         <TextBox Classes="mono" Height="46" FontSize="14" PasswordChar="•" RevealPassword="False"
