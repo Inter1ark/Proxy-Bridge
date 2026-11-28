@@ -16,7 +16,8 @@ namespace ProxyBridge.GUI.Services.Providers;
 /// <summary>
 /// ASocks API v2 (https://docs.asocks.com): pay-per-GB residential, mobile and corporate ports.
 /// The key goes in the apiKey query parameter. Ports are login/password; one port serves HTTP and
-/// SOCKS5. Responses are never logged as is: refresh links carry the key.
+/// SOCKS5. Responses are never logged as is: refresh links carry the key. Ports are created
+/// without a name, so the cabinet shows the provider's default one, and requests carry no app name.
 /// </summary>
 public sealed class AsocksClient
 {
@@ -37,7 +38,6 @@ public sealed class AsocksClient
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
         c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("ProxyBridge/" + LicenseService.AppVersion);
         return c;
     }
 
@@ -213,7 +213,6 @@ public sealed class AsocksClient
             ["proxy_type_id"] = kind switch { "mobile" => 3, "corporate" => 4, _ => 1 },
             ["server_port_type_id"] = 1,
             ["count"] = Math.Clamp(count, 1, 50),
-            ["name"] = "ProxyBridge",
         };
         if (rotation == "interval") body["ttl"] = Math.Clamp(ttlMinutes, 1, 1440);
         if (udp) body["udp_support"] = true;

@@ -36,7 +36,6 @@ public sealed class ProxyLineClient
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
         c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("ProxyBridge/" + LicenseService.AppVersion);
         return c;
     }
 
