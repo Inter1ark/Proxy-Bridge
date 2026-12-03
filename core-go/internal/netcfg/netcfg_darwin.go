@@ -288,58 +288,66 @@ func routeTaken(p netip.Prefix) bool {
 	return dest == addr && mask == maskString(p.Bits())
 }
 
-// addSplitRoutes covers the IPv4 space with routes through the tunnel: the /1
-// pair, or, when a VPN already holds those, the four /2 routes (and /3 after a
-// VPN that fell back to /2 itself). The VPN keeps its routes and stays usable.
+// addSplitRoutes covers the IPv4 space with routes through the tunnel: the /1 pair when
+// nothing is in the way, otherwise every block another tunnel already holds is split into
+// its halves (a VPN's /1 pair gives the four /2, a client with a long list of exact networks
+// gets each of them covered by its two halves). The other tunnel keeps its routes and stays
+// usable; blocks it holds down to the limits are left to it.
 func addSplitRoutes(iface string, undo *Undo) error {
-	for bits := 1; bits <= maxSplitBits; bits++ {
-		prefixes := splitPrefixes(bits)
-		taken := false
-		for _, p := range prefixes {
-			if routeTaken(p) {
-				Logf("route %s is already taken (a VPN?)", p)
-				taken = true
-				break
-			}
-		}
-		if taken {
-			continue
-		}
-		var added []netip.Prefix
-		rollback := func() {
-			for _, p := range added {
-				_, _ = run("route", "-n", "delete", "-inet", "-net", p.String(), "-interface", iface)
-			}
-		}
-		for _, p := range prefixes {
-			if _, err := run("route", "-n", "add", "-inet", "-net", p.String(), "-interface", iface); err != nil {
-				rollback()
-				if strings.Contains(err.Error(), "exists") {
-					Logf("route %s appeared meanwhile, trying /%d", p, bits+1)
-					taken = true
-					break
-				}
-				return err
-			}
-			added = append(added, p)
-		}
-		if taken {
-			continue
-		}
-		for _, p := range added {
-			n := p.String()
-			undo.Push(func() error {
-				_, err := run("route", "-n", "delete", "-inet", "-net", n, "-interface", iface)
-				return err
-			})
-		}
-		lastSplitBits = bits
-		if bits > 1 {
-			Logf("tunnel routes installed as /%d next to the existing /%d pair", bits, bits-1)
-		}
-		return nil
+	cover, uncovered := coverIPv4(routeTaken, maxSplitBits, maxSplitRoutes)
+	if len(cover) == 0 {
+		return fmt.Errorf("could not install tunnel routes: /1 through /%d are all taken", maxSplitBits)
 	}
-	return fmt.Errorf("could not install tunnel routes: /1 through /%d are all taken", maxSplitBits)
+	var added []netip.Prefix
+	rollback := func() {
+		for _, p := range added {
+			_, _ = run("route", "-n", "delete", "-inet", "-net", p.String(), "-interface", iface)
+		}
+	}
+	bits := 0
+	for _, p := range cover {
+		if _, err := run("route", "-n", "add", "-inet", "-net", p.String(), "-interface", iface); err != nil {
+			if strings.Contains(err.Error(), "exists") {
+				// appeared meanwhile: its halves still win the lookup
+				Logf("route %s appeared meanwhile, covering it with its halves", p)
+				ok := true
+				for _, h := range halves(p) {
+					if _, err := run("route", "-n", "add", "-inet", "-net", h.String(), "-interface", iface); err != nil {
+						ok = false
+						break
+					}
+					added = append(added, h)
+					if h.Bits() > bits {
+						bits = h.Bits()
+					}
+				}
+				if ok {
+					continue
+				}
+			}
+			rollback()
+			return err
+		}
+		added = append(added, p)
+		if p.Bits() > bits {
+			bits = p.Bits()
+		}
+	}
+	for _, p := range added {
+		n := p.String()
+		undo.Push(func() error {
+			_, err := run("route", "-n", "delete", "-inet", "-net", n, "-interface", iface)
+			return err
+		})
+	}
+	lastSplitBits = bits
+	if bits > 1 {
+		Logf("tunnel routes installed: %d routes up to /%d around the networks another tunnel holds", len(added), bits)
+	}
+	for _, p := range uncovered {
+		Logf("route %s stays with the other tunnel: taken down to /%d", p, maxSplitBits)
+	}
+	return nil
 }
 
 // AddScopedDefault installs a default route scoped to the original interface

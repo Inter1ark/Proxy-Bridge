@@ -197,19 +197,6 @@ func RemoveRoutes(routes []netip.Prefix, iface string) error {
 	return first
 }
 
-func halves(p netip.Prefix) []netip.Prefix {
-	if p.Bits() >= 32 {
-		return nil
-	}
-	lo := netip.PrefixFrom(p.Masked().Addr(), p.Bits()+1)
-	a := p.Masked().Addr().As4()
-	bit := 31 - p.Bits()
-	v := uint32(a[0])<<24 | uint32(a[1])<<16 | uint32(a[2])<<8 | uint32(a[3])
-	v |= 1 << bit
-	hi := netip.PrefixFrom(netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}), p.Bits()+1)
-	return []netip.Prefix{lo, hi}
-}
-
 func routeMsg(fd, typ int, p netip.Prefix, ifIndex, seq int) error {
 	m := net.CIDRMask(p.Bits(), 32)
 	msg := &route.RouteMessage{

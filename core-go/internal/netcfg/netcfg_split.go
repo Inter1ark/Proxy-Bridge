@@ -22,14 +22,64 @@ func splitPrefixes(bits int) []netip.Prefix {
 	return out
 }
 
-// maxSplitBits is the longest split tried before giving up: /1 (nothing else
-// in the way), /2 (one VPN holding /1), /3 (a VPN that itself fell back to /2) and so on
-// up to /6: some VPN clients (seen with a client in China, 3.6.17) hold /1, /2 and /3 at once.
-// 64 routes at /6 are still cheap to add and remove.
-const maxSplitBits = 6
+// halves splits a prefix into its two longer halves (nil for a /32).
+func halves(p netip.Prefix) []netip.Prefix {
+	if p.Bits() >= 32 {
+		return nil
+	}
+	lo := netip.PrefixFrom(p.Masked().Addr(), p.Bits()+1)
+	a := p.Masked().Addr().As4()
+	bit := 31 - p.Bits()
+	v := uint32(a[0])<<24 | uint32(a[1])<<16 | uint32(a[2])<<8 | uint32(a[3])
+	v |= 1 << bit
+	hi := netip.PrefixFrom(netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}), p.Bits()+1)
+	return []netip.Prefix{lo, hi}
+}
 
-// lastSplitBits remembers the prefix length the last addSplitRoutes ended up with.
+// maxSplitBits is the longest prefix the tunnel routes may get and maxSplitRoutes how many
+// of them there may be. A VPN usually holds the /1 pair, so ours are the four /2; a VPN that
+// itself fell back to /2 pushes ours to /3. Some clients (seen in China with 3.6.17) hold a
+// long list of exact networks of many lengths, so each taken block is split on its own
+// instead of moving the whole table one level down.
+const (
+	maxSplitBits   = 10
+	maxSplitRoutes = 1024
+)
+
+// coverIPv4 returns prefixes that together cover the IPv4 space and that are not taken:
+// a taken prefix is replaced by its two halves, again and again, up to maxBits and maxRoutes.
+// Blocks that stay taken down to the limits come back in uncovered (they are left to whoever
+// holds them). The cover is sorted by address.
+func coverIPv4(taken func(netip.Prefix) bool, maxBits, maxRoutes int) (cover, uncovered []netip.Prefix) {
+	queue := splitPrefixes(1)
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		if !taken(p) {
+			cover = append(cover, p)
+			continue
+		}
+		if p.Bits() >= maxBits || len(cover)+len(queue)+2 > maxRoutes {
+			uncovered = append(uncovered, p)
+			continue
+		}
+		queue = append(queue, halves(p)...)
+	}
+	sortPrefixes(cover)
+	sortPrefixes(uncovered)
+	return cover, uncovered
+}
+
+func sortPrefixes(ps []netip.Prefix) {
+	for i := 1; i < len(ps); i++ {
+		for j := i; j > 0 && ps[j].Addr().Less(ps[j-1].Addr()); j-- {
+			ps[j], ps[j-1] = ps[j-1], ps[j]
+		}
+	}
+}
+
+// lastSplitBits remembers the longest prefix the last addSplitRoutes installed.
 var lastSplitBits int
 
-// SplitBits reports the prefix length of the tunnel routes installed last (0 before any).
+// SplitBits reports the longest prefix length of the tunnel routes installed last (0 before any).
 func SplitBits() int { return lastSplitBits }
