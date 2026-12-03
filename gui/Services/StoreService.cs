@@ -169,6 +169,38 @@ public sealed class StoreService
         }
     }
 
+    /// <summary>
+    /// Tells the server what the user does in the proxy-providers section (statistics for the owner):
+    /// "open", "connect", "cabinet" or "disconnect", with the balance the provider reported. Fire and forget.
+    /// </summary>
+    public void ReportProviderEvent(string provider, string evt, Providers.ProviderAccount? account = null, int? proxies = null)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var body = new JsonObject
+                {
+                    ["provider"] = provider,
+                    ["event"] = evt,
+                    ["app_version"] = LicenseService.AppVersion,
+                };
+                if (account != null)
+                {
+                    body["balance"] = (double)account.Balance;
+                    body["currency"] = account.Currency;
+                    body["tariff"] = account.Tariff;
+                }
+                if (proxies != null) body["proxies"] = proxies.Value;
+                await PostAsync("/provider-event", body).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // statistics only: never bother the user
+            }
+        });
+    }
+
     private static string Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
     private static int Int(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var i) ? i : 0;
     private static int? IntN(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;

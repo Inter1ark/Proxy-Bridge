@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .models import License, Order, from_db, to_db, utcnow
 from .orders import mark_order_paid
+from . import plans as pricing
 from .plans import PLANS, get_public_plan
 
 logger = logging.getLogger(__name__)
@@ -41,12 +42,23 @@ def bot_link(token: str) -> str:
     return f"https://t.me/{settings.STARS_BOT_USERNAME}?start={token}" if settings.STARS_BOT_USERNAME else ""
 
 
-def new_order(db: Session, plan, email: str, chat_id: int | None = None, renew_key: str | None = None) -> Order:
+def new_order(db: Session, plan, email: str, chat_id: int | None = None, renew_key: str | None = None,
+              devices: int | None = None, add_devices: int | None = None, amount_stars: int | None = None) -> Order:
     """A pending Stars order (committed). The chat id of a bot order sits in provider_payment_id
-    until the payment replaces it with the Telegram charge id."""
+    until the payment replaces it with the Telegram charge id. A renewal started in the bot keeps
+    the key's device count; add_devices with amount_stars makes an order that only adds devices."""
+    if add_devices:
+        devices = None
+    else:
+        if devices is None and renew_key:
+            lic = db.scalar(select(License).where(License.key == renew_key))
+            devices = lic.max_devices() if lic is not None else None
+        devices = devices or pricing.base_devices()
+        amount_stars = pricing.price_stars(plan, devices)
     order = Order(token=secrets.token_urlsafe(24), plan_id=plan.id, email=email, method=METHOD,
-                  amount_rub=round(plan.price_stars * settings.STARS_RUB_RATE), amount_stars=plan.price_stars,
-                  provider_payment_id=f"tg:{chat_id}" if chat_id else None, renew_key=renew_key)
+                  amount_rub=round(amount_stars * settings.STARS_RUB_RATE), amount_stars=amount_stars,
+                  provider_payment_id=f"tg:{chat_id}" if chat_id else None, renew_key=renew_key,
+                  devices=devices, add_devices=add_devices or None)
     db.add(order)
     db.commit()
     return order
@@ -64,9 +76,13 @@ def _bot_order(db: Session, plan, chat_id: int, renew_key: str | None = None) ->
 
 def buyer_chat(db: Session, lic: License) -> int | None:
     """Telegram user who paid for the key in the bot (private chat id = user id), if any."""
-    orders = db.scalars(select(Order).where(Order.method == METHOD, Order.status == "paid",
-                                            Order.key == lic.key).order_by(Order.id.desc())).all()
+    orders = db.scalars(select(Order).where(Order.status == "paid", Order.key == lic.key)
+                        .order_by(Order.id.desc())).all()
     for order in orders:
+        if getattr(order, "tg_chat_id", None):
+            return order.tg_chat_id
+        if order.method != METHOD:
+            continue
         uid = (order.provider_payment_id or "").split(":", 1)[0]
         if uid.isdigit():
             return int(uid)
@@ -108,9 +124,11 @@ def _plans_text(ru: bool) -> str:
     if ru:
         return ("ProxyBridge: программа, которая пускает выбранные приложения через прокси на Windows, macOS, "
                 "Android и iPhone.\n\nВыбери тариф. Оплата в Telegram Stars, ключ придёт в этот чат сразу "
-                f"после оплаты.\n\nСайт: {SITE}")
+                "после оплаты.\n\nНет звёзд на балансе? Как пополнить: /stars"
+                f"\n\nСайт: {SITE}")
     return ("ProxyBridge routes the apps you choose through a proxy on Windows, macOS, Android and iPhone.\n\n"
             "Pick a plan. You pay with Telegram Stars and the key arrives in this chat right after the payment.\n\n"
+            "No Stars on your balance? How to top up: /stars\n\n"
             f"Website: {SITE}/?lang=en")
 
 
@@ -131,6 +149,51 @@ def _key_text(key: str, plan, ru: bool) -> str:
             "2. Paste the key into the activation window.\n"
             "The key works on 2 devices. Keep this message.\n\n"
             "Questions: /paysupport")
+
+
+def topup_link(stars: int) -> str:
+    """Telegram's top-up screen when the balance is below `stars`, a toast when it is enough."""
+    return f"tg://stars_topup?balance={max(1, int(stars))}"
+
+
+def _topup_keyboard(ru: bool) -> dict:
+    """Top-up buttons for the price of each plan, plus "My Stars"."""
+    rows = [[{"text": (f"Пополнить до {p.price_stars} ⭐ ({plan_title(p, ru)})" if ru else
+                       f"Top up to {p.price_stars} ⭐ ({plan_title(p, ru)})"), "url": topup_link(p.price_stars)}]
+            for p in PLANS.values() if p.price_stars]
+    rows.append([{"text": "Мои звёзды" if ru else "My Stars", "url": "tg://stars"}])
+    return {"inline_keyboard": rows}
+
+
+def _stars_help_text(ru: bool) -> str:
+    """How to top up the Stars balance: the payment form cannot sell Stars in every region."""
+    if ru:
+        return ("Как пополнить звёзды\n\n"
+                "Счёт оплачивается звёздами с баланса Telegram. Если звёзд не хватает, Telegram предлагает докупить их "
+                "прямо в окне оплаты, но в некоторых странах и в некоторых версиях приложения это не работает, и тогда "
+                "появляется ошибка «payment method is not available». В этом случае пополни баланс заранее. Проще всего "
+                "кнопками ниже: они открывают окно пополнения Telegram на нужную сумму. Или одним из способов:\n\n"
+                "1. В приложении Telegram на телефоне: Настройки → Мои звёзды → Купить звёзды. Оплата через App Store "
+                "или Google Play.\n"
+                "2. В официальном боте Telegram @PremiumBot: открой его, нажми «Запустить» и отправь команду /stars. "
+                "Там можно оплатить картой.\n"
+                "3. На fragment.com/stars за TON из криптокошелька.\n\n"
+                "Когда звёзды появятся на балансе (их видно в Настройки → Мои звёзды), вернись сюда и нажми «Заплатить» "
+                "в счёте ещё раз или выбери тариф заново: /start\n\n"
+                "Не получается? Можно оплатить картой, через СБП или криптовалютой на сайте: "
+                f"{SITE}/buy.html\nВопросы: /paysupport")
+    return ("How to top up Stars\n\n"
+            "The invoice is paid with Stars from your Telegram balance. If you do not have enough, Telegram offers to buy "
+            "them right in the payment window, but in some countries and app versions that does not work and you see "
+            "\"payment method is not available\". Then top up the balance first, easiest with the buttons below: they "
+            "open Telegram's top-up window for the needed amount. Or use one of these:\n\n"
+            "1. In the Telegram app on your phone: Settings → My Stars → Buy Stars, paid through the App Store or "
+            "Google Play.\n"
+            "2. In the official Telegram bot @PremiumBot: open it, press Start and send /stars. You can pay by card there.\n"
+            "3. At fragment.com/stars with TON from a crypto wallet.\n\n"
+            "Once the Stars are on your balance (see Settings → My Stars), come back and press Pay in the invoice again "
+            "or pick a plan anew: /start\n\n"
+            f"Still stuck? Pay by card or crypto on the website: {SITE}/buy.html?lang=en\nQuestions: /paysupport")
 
 
 def _support_text(ru: bool) -> str:
@@ -160,9 +223,15 @@ def _invoice(chat_id: int, order: Order, ru: bool) -> dict:
         description = (f"Продление ключа {order.renew_key} {days}. Срок добавится к текущему, вводить ключ заново не нужно."
                        if ru else f"Renewal of the key {order.renew_key} {days}. The time is added to the current end, "
                                   "no need to enter the key again.")
+    # The first button of an invoice must be the Pay one. The second opens Telegram's own top-up screen when
+    # the balance is below the price (tg://stars_topup, core.telegram.org/api/links); the third explains the rest.
+    keyboard = {"inline_keyboard": [
+        [{"text": (f"Заплатить {order.amount_stars} ⭐" if ru else f"Pay {order.amount_stars} ⭐"), "pay": True}],
+        [{"text": "Пополнить звёзды" if ru else "Top up Stars", "url": topup_link(order.amount_stars)}],
+        [{"text": "Как купить звёзды" if ru else "How to get Stars", "callback_data": "howstars"}]]}
     return {"method": "sendInvoice", "chat_id": chat_id, "title": f"ProxyBridge: {plan_title(plan, ru)}"[:32],
             "description": description, "payload": order.token, "currency": CURRENCY, "provider_token": "",
-            "prices": [{"label": plan_title(plan, ru), "amount": order.amount_stars}]}
+            "prices": [{"label": plan_title(plan, ru), "amount": order.amount_stars}], "reply_markup": keyboard}
 
 
 def _message(chat_id: int, text: str, **extra) -> dict:
@@ -193,6 +262,8 @@ def handle_update(db: Session, update: dict) -> dict:
         if arg:
             return _start_order(db, chat_id, arg, ru)
         return _message(chat_id, _plans_text(ru), reply_markup=_plans_keyboard(ru))
+    if text.startswith("/stars"):
+        return _message(chat_id, _stars_help_text(ru), reply_markup=_topup_keyboard(ru))
     if text.startswith("/paysupport") or text.startswith("/support"):
         return _message(chat_id, _support_text(ru))
     if text.startswith("/terms"):
@@ -220,6 +291,8 @@ def _callback(db: Session, cq: dict) -> dict:
     chat_id = ((cq.get("message") or {}).get("chat") or {}).get("id") or user.get("id")
     ru = is_ru(user.get("language_code"))
     answer_callback_later(cq.get("id"))
+    if data == "howstars":
+        return _message(chat_id, _stars_help_text(ru), reply_markup=_topup_keyboard(ru)) if chat_id else {}
     if data.startswith("ren:"):
         return _renew_callback(db, data, user, chat_id, ru)
     plan = get_public_plan(data[4:]) if data.startswith("buy:") else None
@@ -358,12 +431,22 @@ def _send(client: httpx.Client, base: str, reply: dict) -> None:
     for attempt in range(3):
         try:
             r = client.post(base + method, json=payload).json()
+            if not r.get("ok") and "button" in (r.get("description") or "").lower() and payload.get("reply_markup"):
+                # a client or server version may refuse tg:// buttons: send without them rather than lose the message
+                logger.warning("stars %s refused buttons (%s), sending without tg:// buttons", method, r.get("description"))
+                payload["reply_markup"] = _without_tg_buttons(payload["reply_markup"])
+                r = client.post(base + method, json=payload).json()
             if not r.get("ok"):
                 logger.warning("stars %s: %s", method, r.get("description"))
             return
         except Exception as exc:  # noqa: BLE001
             logger.info("stars %s attempt %d failed: %s", method, attempt + 1, exc)
     logger.error("stars %s failed 3 times", method)
+
+
+def _without_tg_buttons(markup: dict) -> dict:
+    rows = [[b for b in row if not str(b.get("url", "")).startswith("tg://")] for row in markup.get("inline_keyboard", [])]
+    return {"inline_keyboard": [r for r in rows if r]}
 
 
 def answer_callback_later(callback_id: str | None) -> None:

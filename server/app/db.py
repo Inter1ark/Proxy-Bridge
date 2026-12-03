@@ -34,18 +34,35 @@ def configure(url: str | None = None):
 # Columns added to existing tables after the first release: name -> SQL type.
 # create_all() never alters existing tables, so they are added by migrate_sqlite().
 ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "licenses": {
+        "extra_devices": "INTEGER NOT NULL DEFAULT 0",
+    },
     "devices": {
         "platform": "VARCHAR(16) DEFAULT ''",
         "os_version": "VARCHAR(64) DEFAULT ''",
         "device_model": "VARCHAR(64) DEFAULT ''",
     },
     "orders": {
+        "devices": "INTEGER",
+        "add_devices": "INTEGER",
         "fail_reason": "VARCHAR(64)",
         "pay_type": "VARCHAR(32)",
         "income_rub": "FLOAT",
         "checked_at": "DATETIME",
         "amount_stars": "INTEGER",
         "renew_key": "VARCHAR(32)",
+        "tg_chat_id": "INTEGER",
+    },
+    "store_orders": {
+        "tg_chat_id": "INTEGER",
+    },
+    "tool_events": {
+        "ip": "VARCHAR(45)",
+        "target": "VARCHAR(200)",
+        "line": "VARCHAR(300)",
+        "exit_ip": "VARCHAR(45)",
+        "score": "INTEGER",
+        "kind": "VARCHAR(12)",
     },
 }
 

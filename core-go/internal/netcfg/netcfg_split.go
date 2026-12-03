@@ -23,8 +23,10 @@ func splitPrefixes(bits int) []netip.Prefix {
 }
 
 // maxSplitBits is the longest split tried before giving up: /1 (nothing else
-// in the way), /2 (one VPN holding /1), /3 (a VPN that itself fell back to /2).
-const maxSplitBits = 3
+// in the way), /2 (one VPN holding /1), /3 (a VPN that itself fell back to /2) and so on
+// up to /6: some VPN clients (seen with a client in China, 3.6.17) hold /1, /2 and /3 at once.
+// 64 routes at /6 are still cheap to add and remove.
+const maxSplitBits = 6
 
 // lastSplitBits remembers the prefix length the last addSplitRoutes ended up with.
 var lastSplitBits int

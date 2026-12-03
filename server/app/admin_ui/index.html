@@ -119,6 +119,8 @@ input[type=date].input{color-scheme:dark}
 .tip b{font-size:14px;display:block}
 .tip .d{color:var(--muted)}
 
+.tl-legend{display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--muted)}
+.tl-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 /* ---------- breakdown ---------- */
 .bk-list{display:flex;flex-direction:column;gap:12px}
 .bk-row .top{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px}
@@ -153,14 +155,15 @@ input[type=date].input{color-scheme:dark}
 .count:empty{display:none}
 table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .tbl th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--card)}
-.tbl td{padding:12px 10px;border-bottom:1px solid var(--line2);vertical-align:middle}
+.tbl td{padding:10px 8px;border-bottom:1px solid var(--line2);vertical-align:middle}
 .tbl tbody tr:last-child td{border-bottom:0}
 .tbl tr.click{cursor:pointer}
 .tbl tr.click:hover td{background:rgba(255,255,255,0.025)}
 .tbl .num{text-align:right;white-space:nowrap}
 .tbl .sub{display:block;font-size:12px;color:var(--muted)}
-.tbl .email{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tbl .reason{max-width:210px;min-width:140px;font-size:13px;color:var(--muted)}
+.tbl .email{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl .reason{max-width:180px;min-width:120px;font-size:13px;color:var(--muted)}
+.tbl-scroll{scrollbar-width:thin}
 .keycell{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:20px;font-size:12px;font-weight:600;white-space:nowrap}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -344,6 +347,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
       <button role="tab" id="tabOrders" data-tab="orders" aria-selected="true">Заказы<span class="count" id="ordersCount"></span></button>
       <button role="tab" id="tabKeys" data-tab="keys" aria-selected="false">Ключи<span class="count" id="keysCount"></span></button>
       <button role="tab" id="tabStore" data-tab="store" aria-selected="false">Прокси<span class="count" id="storeCount"></span></button>
+      <button role="tab" id="tabTools" data-tab="tools" aria-selected="false">Инструменты<span class="count" id="toolsCount"></span></button>
     </div>
 
     <!-- orders -->
@@ -401,6 +405,30 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
     </section>
 
     <!-- proxy store -->
+    <section id="paneTools" hidden>
+      <section class="grid kpis" id="toolsKpis" aria-label="Инструменты сайта"></section>
+      <section class="grid two">
+        <div class="card">
+          <div class="card-head"><h2>Проверки по дням</h2><span class="muted" id="toolsChartNote">30 дней, МСК</span></div>
+          <div class="chart-box" id="toolsChart"></div>
+          <div class="tl-legend"><span><i style="background:var(--accent)"></i>Прокси-чекер</span><span><i style="background:var(--green)"></i>Мой IP</span></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Прокси-чекер</h2><span class="muted">за 30 дней</span></div>
+          <div id="toolsProxyBk"></div>
+        </div>
+      </section>
+      <section class="card" style="margin-bottom:14px">
+        <div class="card-head"><h2>Мой IP</h2><span class="muted">что нашли проверки браузера, за 30 дней</span></div>
+        <div id="toolsIpBk"></div>
+      </section>
+      <div class="pane-title"><h2 class="section-title">Проверки прокси</h2><span class="muted" id="toolsProxyLogNote">последние 200, время МСК</span></div>
+      <div class="card tbl-card" id="toolsProxyLog"></div>
+      <div class="pane-title"><h2 class="section-title">Проверки «Мой IP»</h2><span class="muted" id="toolsIpLogNote">последние 200, время МСК</span></div>
+      <div class="card tbl-card" id="toolsIpLog"></div>
+      <p class="muted" style="font-size:12.5px">Прокси показаны так, как их ввёл посетитель, вместе с паролем. IP посетителей и прокси хранятся 30 дней, потом стираются, а счётчики остаются. «Без тестовых» скрывает проверки с адресов, с которых открывали админку. «Посетители» в показателях это посетители-дни.</p>
+    </section>
+
     <section id="paneStore" hidden>
       <section class="grid kpis" id="storeKpis" aria-label="Магазин прокси"></section>
       <div class="pane-title"><h2 class="section-title">Заказы прокси</h2><span class="muted">Последние 200, время МСК</span></div>
@@ -418,6 +446,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
         <div class="field f-q"><label for="sQ">Поиск</label><input class="input" id="sQ" type="search" placeholder="Ключ, токен или номер заказа (S12)"></div>
       </div>
       <div class="card tbl-card" id="storeOrdersBox"></div>
+      <div class="pane-title"><h2 class="section-title">Попытки покупки</h2><span class="muted">Расчёты цены за 14 дней: кто смотрел товар, но не оплатил</span></div>
+      <div class="card tbl-card" id="storeQuotesBox"></div>
+      <div class="pane-title"><h2 class="section-title">Прокси-провайдеры в программе</h2><span class="muted">ASocks и ProxyLine: кто открыл раздел и подключил ключ, баланс по данным провайдера</span></div>
+      <div class="card tbl-card" id="providersBox"></div>
       <div class="pane-title"><h2 class="section-title">Прокси покупателей</h2><span class="muted">Логины и пароли здесь не показываются</span></div>
       <div class="filters">
         <div class="field"><label>Состояние</label>
@@ -589,7 +621,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
   }
 
   // ---------- state ----------
-  var TABS = ["orders", "keys", "store"];
+  var TABS = ["orders", "keys", "store", "tools"];
   var S = {
     period: store("period") || "today",
     noTest: store("noTest") !== "0",
@@ -766,7 +798,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
   }
   var chartHide = function () {};
   document.addEventListener("pointerdown", function (e) { if (!$("#chart").contains(e.target)) chartHide(); });
-  window.addEventListener("resize", debounce(function () { if (S.stats) renderChart(); }, 150));
+  window.addEventListener("resize", debounce(function () { if (S.stats) renderChart(); if (S.tools && S.tab === "tools") renderToolsChart(); }, 150));
 
   // ---------- breakdown ----------
   function bkGroup(title, rows) {
@@ -817,7 +849,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
       return '<tr class="click" data-id="' + o.id + '">' +
         td("Статус", "<span>" + badge(o.status) + (o.is_test ? ' <span class="badge test">тест</span>' : "") + '</span> <span class="dim mono">№' + o.id + "</span>", "c-head") +
         td("Создан", esc(fmtShort(o.created_at)), "nowrap") +
-        td("Тариф", esc(o.plan_title) + (o.renew_key ? '<span class="sub">продление</span>' : ""), "nowrap") +
+        td("Тариф", esc(o.plan_title) + (o.add_devices ? '<span class="sub">+' + o.add_devices + " устр. к ключу</span>" : (o.renew_key ? '<span class="sub">продление</span>' : "") + (o.devices > 2 ? '<span class="sub">устройств: ' + o.devices + "</span>" : "")), "nowrap") +
         td("Сумма", sum, "num") +
         td("Оплата", pay) +
         td("Email", '<div class="email" title="' + esc(o.email) + '">' + esc(o.email) + "</div>") +
@@ -872,7 +904,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
     var h = '<dl class="dl">' +
       row("Создан (МСК)", esc(fmtFull(o.created_at))) +
       row("Оплачен (МСК)", esc(fmtFull(o.paid_at))) +
-      row("Тариф", esc(o.plan_title) + (o.renew_key ? " (продление ключа " + esc(o.renew_key) + ")" : "")) +
+      row("Тариф", esc(o.plan_title) + (o.add_devices ? " (докупка устройств: +" + o.add_devices + " к ключу " + esc(o.renew_key) + ")" : (o.renew_key ? " (продление ключа " + esc(o.renew_key) + ")" : "") + (o.devices > 2 ? ", устройств: " + o.devices : ""))) +
       row("Сумма", o.amount_stars ? esc(o.amount_stars + " ⭐ (≈ " + rub(o.amount_rub) + ")") : esc(rub(o.amount_rub))) +
       row("К зачислению", o.income_rub != null ? esc(rub(o.income_rub)) : '<span class="dim">нет данных</span>') +
       row("Платёжка", esc(o.method_title)) +
@@ -941,10 +973,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
     }
     var rows = data.items.map(function (k) {
       var devs = k.devices.length ? '<div class="devs">' + k.devices.map(function (d) {
-        return '<div>' + esc(d.platform_title || "") + ' <span class="mono">' + esc(d.hwid) + '</span> <span class="dim">' + (d.app_version ? "v" + esc(d.app_version) + ", " : "") + esc(ago(d.last_seen)) + "</span></div>";
+        return '<div>' + esc(d.platform_title || "") + ' <span class="mono" title="' + esc(d.hwid) + '">' + esc(String(d.hwid || "").slice(0, 10)) + '</span> <span class="dim">' + (d.app_version ? "v" + esc(d.app_version) + ", " : "") + esc(ago(d.last_seen)) + "</span></div>";
       }).join("") + "</div>" : '<span class="dim">нет</span>';
       var acts = (k.revoked ? '<button class="btn sm" data-act="restore">Восстановить</button>' : '<button class="btn sm danger" data-act="revoke">Отозвать</button>') +
         '<button class="btn sm" data-act="reset"' + (k.devices.length ? "" : " disabled") + ">Сбросить устройства</button>" +
+        '<button class="btn sm" data-act="adddev">+1 устройство</button>' +
+        (k.extra_devices ? '<button class="btn sm" data-act="deldev">-1 устройство</button>' : "") +
         (k.expires_at ? '<button class="btn sm" data-act="extend">Продлить на 30 дней</button>' : "");
       var src = k.source === "admin" ? "выдан вручную" : (k.order_id ? "заказ №" + k.order_id : "");
       return '<tr data-key="' + esc(k.key) + '" data-plan="' + esc(k.plan_title) + '">' +
@@ -952,7 +986,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
         td("Тариф", esc(k.plan_title) + '<span class="sub">' + esc(src) + "</span>", "nowrap") +
         td("Email", '<div class="email">' + (k.email ? esc(k.email) : '<span class="dim">-</span>') + (k.is_test ? ' <span class="badge test">тест</span>' : "") + "</div>") +
         td("Действует до", k.expires_at ? esc(fmtDate(k.expires_at)) : "бессрочно", "nowrap") +
-        td("Устройства", devs, "c-wide") +
+        td("Устройства", '<div class="dim">' + k.devices.length + " из " + k.max_devices + (k.extra_devices ? " (докуплено " + k.extra_devices + ")" : "") + "</div>" + devs, "c-wide") +
         td("Действия", '<div class="row-actions">' + acts + "</div>", "c-wide") + "</tr>";
     }).join("");
     box.innerHTML = '<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Ключ</th><th>Тариф</th><th>Email</th><th>Действует до (МСК)</th><th>Устройства</th><th>Действия</th></tr></thead><tbody>' +
@@ -961,6 +995,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
   var ACTS = {
     revoke: { path: "revoke", title: "Отозвать ключ?", text: "Программа перестанет работать на всех устройствах с этим ключом. Действие можно отменить кнопкой Восстановить.", ok: "Отозвать", danger: true, done: "Ключ отозван" },
     restore: { path: "restore", title: "Восстановить ключ?", text: "Ключ снова станет рабочим.", ok: "Восстановить", done: "Ключ восстановлен" },
+    adddev: { path: "add-device", title: "Добавить устройство?", text: "Ключ можно будет активировать ещё на одном устройстве.", ok: "Добавить", body: { count: 1 }, done: "Добавлено одно устройство" },
+    deldev: { path: "add-device", title: "Убрать докупленное устройство?", text: "Лимит уменьшится на одно. Уже привязанные устройства не отвязываются.", ok: "Убрать", body: { count: -1 }, done: "Лимит уменьшен" },
     reset: { path: "reset-devices", title: "Сбросить устройства?", text: "Все привязанные устройства будут отвязаны, ключ можно будет активировать заново.", ok: "Сбросить", danger: true, done: "Устройства сброшены" },
     extend: { path: "extend", title: "Продлить на 30 дней?", text: "Срок добавится к текущей дате окончания. Если ключ уже истёк, 30 дней отсчитаются от сегодня.", ok: "Продлить", body: { days: 30 }, done: "Ключ продлён на 30 дней" }
   };
@@ -1017,7 +1053,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
   }
 
   function loadStore(first) {
-    return Promise.all([loadStoreSummary(first), loadStoreOrders(first), loadStoreProxies(first)]);
+    return Promise.all([loadStoreSummary(first), loadStoreOrders(first), loadStoreQuotes(first), loadProviders(first), loadStoreProxies(first)]);
   }
   function loadStoreSummary(first) {
     if (first || !$("#storeKpis").innerHTML) {
@@ -1039,6 +1075,45 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
       kpi("Закупка", esc(usd(s.cost_usd)), "у поставщиков по выданным заказам") +
       kpi("Работающих прокси", num(s.active_proxies), "сейчас у покупателей") +
       kpi("Возвраты", esc(rub(s.refunded_rub)), num(s.refunded_count) + " " + plural(s.refunded_count, "заказ", "заказа", "заказов"));
+  }
+
+  function loadStoreQuotes(first) {
+    var box = $("#storeQuotesBox");
+    if (first || !box.innerHTML) box.innerHTML = skeletonRows();
+    return api("/api/admin/store/quotes").then(renderStoreQuotes);
+  }
+  function renderStoreQuotes(data) {
+    var box = $("#storeQuotesBox");
+    if (!data.items.length) { box.innerHTML = '<div class="empty">' + icon("i-box") + "<b>Расчётов пока нет</b>Они появятся, когда кто-то выберет товар в магазине</div>"; return; }
+    var rows = data.items.map(function (q) {
+      var who = q.owner === "web" ? '<span class="dim">сайт</span> <span class="mono dim" title="' + esc(q.key) + '">' + esc(q.key.slice(0, 10)) + "</span>" : keyCell(q.key) + (q.email ? '<span class="sub">' + esc(q.email) + "</span>" : "");
+      var res = q.error ? '<span class="badge f-failed">' + esc(q.error) + "</span>" : (q.bought ? '<span class="badge paid">купил</span>' : '<span class="dim">не оплатил</span>');
+      return "<tr>" + td("Когда", esc(fmtShort(q.at)), "nowrap") + td("Кто", who) + td("Товар", esc(q.title)) +
+        td("Цена", q.amount_rub != null ? esc(rub(q.amount_rub)) : "-", "num") + td("Откуда", esc(q.source === "web" ? "сайт" : q.source === "bot" ? "бот" : "программа"), "nowrap") + td("Итог", res, "nowrap") + "</tr>";
+    }).join("");
+    box.innerHTML = '<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Когда (МСК)</th><th>Кто</th><th>Товар</th><th class="num">Цена</th><th>Откуда</th><th>Итог</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+  }
+  function loadProviders(first) {
+    var box = $("#providersBox");
+    if (first || !box.innerHTML) box.innerHTML = skeletonRows();
+    return api("/api/admin/providers").then(renderProviders);
+  }
+  function renderProviders(data) {
+    var box = $("#providersBox");
+    var PN = { asocks: "ASocks", proxyline: "ProxyLine" };
+    var head = '<div class="pager"><span>Открывали раздел: <b>' + num(data.users_opened) + "</b> " + plural(data.users_opened, "ключ", "ключа", "ключей") + ", подключили API-ключ: <b>" + num(data.users_connected) + "</b></span><span>за " + data.days + " дней, данные приходят из программы с версии 3.6.18</span></div>";
+    if (!data.items.length && !data.opened_without_key.length) { box.innerHTML = head + '<div class="empty">' + icon("i-box") + "<b>Пока пусто</b>Появится, когда клиенты откроют раздел «Прокси-провайдеры» в программе</div>"; return; }
+    var rows = data.items.map(function (a) {
+      var bal = a.balance == null ? '<span class="dim">-</span>' : esc((Math.round(a.balance * 100) / 100) + " " + (a.currency || "")) + (a.tariff ? '<span class="sub">' + esc(a.tariff) + "</span>" : "");
+      return "<tr>" + td("Ключ", keyCell(a.key) + (a.email ? '<span class="sub">' + esc(a.email) + "</span>" : "")) +
+        td("Провайдер", esc(PN[a.provider] || a.provider) + (a.disconnected ? ' <span class="badge canceled">отключил</span>' : ""), "nowrap") +
+        td("Подключил", a.connected_at ? esc(fmtShort(a.connected_at)) : "-", "nowrap") + td("Баланс", bal, "num") +
+        td("Прокси у провайдера", a.proxies == null ? "-" : num(a.proxies), "num") + td("Открывал раздел", num(a.opens), "num") +
+        td("Последний раз", esc(ago(a.last_at)) + (a.app_version ? '<span class="sub">v' + esc(a.app_version) + "</span>" : ""), "nowrap") + "</tr>";
+    }).join("");
+    var openOnly = data.opened_without_key.length ? '<div class="pager"><span>Открывали, но ключ не подключили: ' + data.opened_without_key.map(function (o) {
+      return '<span class="mono">' + esc(o.key) + "</span>" + (o.email ? " (" + esc(o.email) + ")" : "") + " ×" + o.opens; }).join(", ") + "</span></div>" : "";
+    box.innerHTML = head + (rows ? '<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Ключ</th><th>Провайдер</th><th>Подключил (МСК)</th><th class="num">Баланс</th><th class="num">Прокси</th><th class="num">Открывал</th><th>Последний раз</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : "") + openOnly;
   }
 
   function loadStoreOrders(first) {
@@ -1124,14 +1199,159 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
   }
 
   // ---------- tabs, filters ----------
-  function loadTab(tab, first) { return tab === "store" ? loadStore(first) : tab === "keys" ? loadKeys(first) : loadOrders(first); }
+  function loadTab(tab, first) { return tab === "tools" ? loadTools(first) : tab === "store" ? loadStore(first) : tab === "keys" ? loadKeys(first) : loadOrders(first); }
   function showTab(tab) {
     $("#tabOrders").setAttribute("aria-selected", tab === "orders");
     $("#tabKeys").setAttribute("aria-selected", tab === "keys");
     $("#tabStore").setAttribute("aria-selected", tab === "store");
+    $("#tabTools").setAttribute("aria-selected", tab === "tools");
     $("#paneOrders").hidden = tab !== "orders";
     $("#paneKeys").hidden = tab !== "keys";
     $("#paneStore").hidden = tab !== "store";
+    $("#paneTools").hidden = tab !== "tools";
+  }
+
+  // ---------- site tools ----------
+  var regionName = (function () {
+    try { var dn = new Intl.DisplayNames(["ru"], { type: "region" }); return function (c) { try { return dn.of(c) || c; } catch (e) { return c; } }; }
+    catch (e) { return function (c) { return c; }; }
+  })();
+  function pct(a, b) { return b ? Math.round(a * 100 / b) + "%" : "-"; }
+  function toolsBk(title, rows, total) {
+    if (!rows.length) return '<div class="bk-group"><h3>' + esc(title) + '</h3><div class="muted" style="font-size:13px">Пока нет данных</div></div>';
+    var max = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
+    return '<div class="bk-group"><h3>' + esc(title) + '</h3><div class="bk-list">' + rows.map(function (r) {
+      return '<div class="bk-row"><div class="top"><span>' + esc(r[0]) + '</span><span>' + num(r[1]) + (total ? " · " + pct(r[1], total) : "") +
+        '</span></div><div class="bk-bar"><i style="width:' + Math.max(2, Math.round(r[1] * 100 / max)) + '%;' + (r[2] ? "background:" + r[2] : "") + '"></i></div></div>';
+    }).join("") + "</div></div>";
+  }
+  var VERDICT = {
+    webrtc: { same: ["тот же адрес", "var(--green)"], none: ["не раскрыл адрес", "var(--green)"], other: ["раскрыл другой адрес", "var(--red)"] },
+    tz: { match: ["совпадает со страной IP", "var(--green)"], mismatch: ["не совпадает", "var(--amber)"], unknown: ["не определён", ""] },
+    ipv6: { none: ["нет IPv6", "var(--green)"], same: ["совпадает", "var(--green)"], other: ["другой IPv6-адрес", "var(--amber)"] }
+  };
+  function verdictRows(kind, obj) {
+    return Object.keys(obj || {}).map(function (k) { var v = (VERDICT[kind] || {})[k] || [k, ""]; return [v[0], obj[k], v[1]]; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+  }
+  function loadTools(first) {
+    if (first || !$("#toolsKpis").innerHTML) {
+      var h = "";
+      for (var i = 0; i < 7; i++) h += '<div class="kpi' + (i === 0 ? " hero" : "") + '"><span class="sk" style="width:60%;height:12px"></span><span class="sk" style="width:70%;height:26px;margin-top:12px"></span><span class="sk" style="width:50%;height:11px;margin-top:10px"></span></div>';
+      $("#toolsKpis").innerHTML = h;
+    }
+    var q = qs({ exclude_test: S.noTest });
+    ["#toolsProxyLog", "#toolsIpLog"].forEach(function (id) { if (first || !$(id).innerHTML) $(id).innerHTML = skeletonRows(); });
+    return Promise.all([
+      api("/api/admin/tools" + qs({ days: 30, exclude_test: S.noTest })).then(renderTools),
+      api("/api/admin/tools/events" + qs({ tool: "proxy", exclude_test: S.noTest })).then(renderProxyLog),
+      api("/api/admin/tools/events" + qs({ tool: "ip", exclude_test: S.noTest })).then(renderIpLog)
+    ]);
+  }
+  function flagImg(cc) {
+    return cc && /^[A-Za-z]{2}$/.test(cc) ? '<img src="/images/flags/' + cc.toLowerCase() + '.png" width="20" height="15" alt="" style="border-radius:2px;vertical-align:-2px;margin-right:6px;box-shadow:0 0 0 1px rgba(255,255,255,.12)">' : "";
+  }
+  function place(cc) { return cc ? flagImg(cc) + esc(regionName(cc)) : '<span class="dim">-</span>'; }
+  var KIND_TEXT = { hosting: "дата-центр", residential: "домашний", mobile: "мобильный" };
+  var CLEAN_TEXT = { clean: ["чистый", "paid"], warn: ["замечания", "pending"], bad: ["грязный", "canceled"] };
+  function logNote(id, d) {
+    $(id).textContent = "всего " + num(d.total) + (d.total > d.items.length ? ", показаны последние " + d.items.length : "") + ", время МСК";
+  }
+  function renderProxyLog(d) {
+    logNote("#toolsProxyLogNote", d);
+    var box = $("#toolsProxyLog");
+    if (!d.items.length) { box.innerHTML = '<div class="empty">Проверок пока нет</div>'; return; }
+    var rows = d.items.map(function (e) {
+      var res = e.ok ? '<span class="badge paid">Работает</span>' : '<span class="badge canceled">' + esc(e.error_text || "не работает") + "</span>";
+      var exit = e.ok ? '<span class="mono">' + esc(e.exit_ip || "") + "</span>" + '<span class="sub">' + place(e.country) + "</span>" : '<span class="dim">-</span>';
+      var cl = e.ok && e.score != null ? '<span class="badge ' + (CLEAN_TEXT[e.clean] || ["", ""])[1] + '">' + e.score + "/100</span>" +
+        (e.listed ? '<span class="sub">в ' + e.listed + " " + plural(e.listed, "списке", "списках", "списках") + "</span>" : "") : '<span class="dim">-</span>';
+      var extra = e.ok ? (e.ms != null ? num(e.ms) + " мс" : "-") + '<span class="sub">UDP ' + (e.udp === true ? "да" : e.udp === false ? "нет" : "?") +
+        (e.kind ? " · " + esc(KIND_TEXT[e.kind] || e.kind) : "") + "</span>" : '<span class="dim">-</span>';
+      return '<tr>' + td("Время", esc(fmtShort(e.at)), "nowrap") +
+        td("Посетитель", e.ip ? '<span class="mono">' + esc(e.ip) + "</span>" : '<span class="dim">не записан</span>', "nowrap") +
+        td("Прокси", e.line || e.proxy ? '<span class="mono" style="word-break:break-all">' + esc(e.line || e.proxy) + "</span>" + copyBtn(e.line || e.proxy) : '<span class="dim">не записан</span>') +
+        td("Тип", esc((e.type || "-").toUpperCase()), "nowrap") +
+        td("Результат", res) + td("Выход", exit, "nowrap") + td("Ответ", extra, "nowrap") + td("Чистота", cl, "nowrap") + "</tr>";
+    }).join("");
+    box.innerHTML = '<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Время (МСК)</th><th>Посетитель</th><th>Прокси</th><th>Тип</th><th>Результат</th><th>Выход</th><th>Ответ</th><th>Чистота</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+  }
+  var CHECK_TEXT = {
+    webrtc: { same: ["тот же адрес", "paid"], none: ["не раскрыл", "paid"], other: ["другой адрес", "canceled"] },
+    tz: { match: ["совпадает", "paid"], mismatch: ["не совпадает", "pending"], unknown: ["?", "test"] },
+    ipv6: { none: ["нет", "paid"], same: ["совпадает", "paid"], other: ["другой", "pending"] }
+  };
+  function verdictBadge(kind, v) {
+    var t = (CHECK_TEXT[kind] || {})[v];
+    return t ? '<span class="badge ' + t[1] + '">' + esc(t[0]) + "</span>" : '<span class="dim">-</span>';
+  }
+  function renderIpLog(d) {
+    logNote("#toolsIpLogNote", d);
+    var box = $("#toolsIpLog");
+    if (!d.items.length) { box.innerHTML = '<div class="empty">Проверок пока нет</div>'; return; }
+    var rows = d.items.map(function (e) {
+      return '<tr>' + td("Время", esc(fmtShort(e.at)), "nowrap") +
+        td("IP", e.ip ? '<span class="mono">' + esc(e.ip) + "</span>" + copyBtn(e.ip) : '<span class="dim">не записан</span>', "nowrap") +
+        td("Страна", place(e.country), "nowrap") + td("Провайдер", e.org ? esc(e.org) : '<span class="dim">-</span>') +
+        td("WebRTC", verdictBadge("webrtc", e.webrtc), "nowrap") + td("Пояс", verdictBadge("tz", e.tz), "nowrap") +
+        td("IPv6", verdictBadge("ipv6", e.ipv6), "nowrap") +
+        td("Заголовки прокси", e.headers && e.headers.length ? esc(e.headers.join(", ")) : '<span class="dim">нет</span>') + "</tr>";
+    }).join("");
+    box.innerHTML = '<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Время (МСК)</th><th>IP</th><th>Страна</th><th>Провайдер</th><th>WebRTC</th><th>Пояс</th><th>IPv6</th><th>Заголовки</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+  }
+  function renderTools(d) {
+    S.tools = d;
+    var p = d.proxy, ip = d.ip, r = d.ip_report, today = d.days[d.days.length - 1] || {};
+    $("#toolsCount").textContent = (today.proxy || 0) + (today.ip || 0) ? String((today.proxy || 0) + (today.ip || 0)) : "";
+    var w = r.webrtc || {}, wTotal = (w.same || 0) + (w.none || 0) + (w.other || 0);
+    var udpTotal = p.udp_yes + p.udp_no;
+    $("#toolsKpis").innerHTML =
+      kpi("Проверок прокси за 30 дней", num(p.total), "работали <b>" + num(p.ok) + "</b> · " + pct(p.ok, p.total) + " · сегодня " + num(today.proxy || 0), null, true) +
+      kpi("Посетителей чекера", num(p.visitors), "посетители-дни", "var(--accent)") +
+      kpi("Проверок «Мой IP»", num(ip.total), "посетителей " + num(ip.visitors) + " · сегодня " + num(today.ip || 0), "var(--green)") +
+      kpi("Медианный ответ прокси", p.median_ms != null ? num(p.median_ms) + " мс" : "-", "у работающих, с сервера в Москве") +
+      kpi("SOCKS5 с UDP", pct(p.udp_yes, udpTotal), num(p.udp_yes) + " из " + num(udpTotal) + " работающих SOCKS5") +
+      kpi("WebRTC мимо прокси", pct(w.other || 0, wTotal), num(w.other || 0) + " из " + num(wTotal) + " проверок браузера", "var(--red)") +
+      kpi("Заголовки прокси", num(ip.with_headers), "запросы, где прокси добавил Via или X-Forwarded-For");
+    renderToolsChart();
+    var types = Object.keys(p.types || {}).map(function (k) { return [k.toUpperCase(), p.types[k]]; });
+    $("#toolsProxyBk").innerHTML =
+      toolsBk("Тип прокси", types, p.total) +
+      toolsBk("Почему не работали", (p.errors || []).map(function (e) { return [e.title, e.count, "var(--red)"]; }), p.total - p.ok) +
+      toolsBk("Страны работающих прокси", (p.countries || []).map(function (c) { return [regionName(c.code) + " (" + c.code + ")", c.count]; }), p.ok) +
+      toolsBk("Чистота работающих", [["чистые", (p.clean || {}).clean || 0, "var(--green)"], ["есть замечания", (p.clean || {}).warn || 0, "var(--amber)"], ["грязные", (p.clean || {}).bad || 0, "var(--red)"]].filter(function (r) { return r[1]; }), p.ok) +
+      toolsBk("Тип адреса", Object.keys(p.kinds || {}).map(function (k) { return [{ hosting: "дата-центр", residential: "домашний", mobile: "мобильный" }[k] || k, p.kinds[k]]; }), p.ok);
+    $("#toolsIpBk").innerHTML = '<div class="grid two" style="gap:24px">' +
+      '<div>' + toolsBk("Страны посетителей", (ip.countries || []).map(function (c) { return [regionName(c.code) + " (" + c.code + ")", c.count, "var(--green)"]; }), ip.total) +
+      toolsBk("WebRTC", verdictRows("webrtc", r.webrtc), wTotal) + "</div>" +
+      '<div>' + toolsBk("Часовой пояс браузера", verdictRows("tz", r.tz), r.total) + toolsBk("IPv6", verdictRows("ipv6", r.ipv6), r.total) + "</div></div>";
+  }
+  function renderToolsChart() {
+    var d = S.tools; if (!d) return;
+    var days = d.days, box = $("#toolsChart");
+    var W = Math.max(280, box.clientWidth || 600), H = W < 520 ? 190 : 230, padL = 36, padR = 4, padT = 10, padB = 24;
+    var max = niceMax(Math.max.apply(null, days.map(function (x) { return Math.max(x.proxy, x.ip); }).concat([1])));
+    var n = days.length, step = (W - padL - padR) / n, gap = Math.max(2, step * 0.22), bw = Math.max(1, (step - gap) / 2), ih = H - padT - padB;
+    var y = function (v) { return padT + ih - (v / max) * ih; };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" height="' + H + '" role="img" aria-label="Проверки по дням">';
+    [0, 0.5, 1].forEach(function (f) {
+      var yy = Math.round(y(max * f)) + 0.5;
+      s += '<line class="grid-l" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy + '" y2="' + yy + '"/><text class="axis-t" x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + Math.round(max * f) + "</text>";
+    });
+    var every = W < 520 ? 7 : 5;
+    days.forEach(function (x, i) {
+      var x0 = padL + i * step + gap / 2;
+      [[x.proxy, "var(--accent)"], [x.ip, "var(--green)"]].forEach(function (v, j) {
+        var hh = v[0] > 0 ? Math.max(2, padT + ih - y(v[0])) : 2;
+        s += '<rect x="' + (x0 + j * bw) + '" y="' + (padT + ih - hh) + '" width="' + Math.max(1, bw - 1) + '" height="' + hh + '" rx="1.5" fill="' + (v[0] > 0 ? v[1] : "rgba(255,255,255,0.10)") + '"><title>' +
+          x.date.split("-").reverse().slice(0, 2).join(".") + ": " + (j ? "Мой IP " : "чекер ") + v[0] + "</title></rect>";
+      });
+      if ((n - 1 - i) % every === 0) {
+        var p = x.date.split("-");
+        s += '<text class="axis-t" x="' + (x0 + bw) + '" y="' + (H - 6) + '" text-anchor="middle">' + p[2] + "." + p[1] + "</text>";
+      }
+    });
+    box.innerHTML = s + "</svg>";
   }
   function setTab(tab) {
     S.tab = tab; store("tab", tab);

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from .config import settings
 from .db import Base
 
 
@@ -65,6 +66,12 @@ class Order(Base):
     checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Set when the order extends an existing key instead of issuing a new one.
     renew_key: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    # How many devices the paid plan covers (new key or renewal); NULL on orders made before 2026-11-24.
+    devices: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Set when the order only adds device slots to renew_key (no new key, no new term).
+    add_devices: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Telegram chat the order was made from in the bot: the key is sent there after the payment.
+    tg_chat_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
 
     license: Mapped["License | None"] = relationship(back_populates="order", uselist=False)
 
@@ -82,9 +89,15 @@ class License(Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="order")
     # One license per order: the unique constraint makes "mark paid" idempotent at DB level.
     order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), unique=True, nullable=True)
+    # Device slots bought on top of the standard MAX_DEVICES (see License.max_devices).
+    extra_devices: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     order: Mapped["Order | None"] = relationship(back_populates="license")
     devices: Mapped[list["Device"]] = relationship(back_populates="license", cascade="all, delete-orphan")
+
+    def max_devices(self) -> int:
+        """How many devices this key may be active on at once."""
+        return settings.MAX_DEVICES + max(0, self.extra_devices or 0)
 
     def is_expired(self, now: datetime | None = None) -> bool:
         if self.expires_at is None:
@@ -109,6 +122,45 @@ class LicenseMail(Base):
     period: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     channel: Mapped[str] = mapped_column(String(16), nullable=False, default="email")  # email | telegram | skipped
     sent_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db)
+
+
+class ToolEvent(Base):
+    """One use of a site tool (proxy checker, IP check), for the admin statistics.
+
+    Holds the outcome only: no proxy host, login or password, and the visitor is a daily hash.
+    """
+
+    __tablename__ = "tool_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db, index=True)
+    tool: Mapped[str] = mapped_column(String(16), nullable=False, index=True)   # proxy | ip | ip_report
+    visitor: Mapped[str] = mapped_column(String(16), nullable=False, default="")
+    ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    code: Mapped[str | None] = mapped_column(String(24), nullable=True)          # error code of a failed check
+    ptype: Mapped[str | None] = mapped_column(String(8), nullable=True)          # socks5 | http
+    country: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    udp: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    extra: Mapped[str | None] = mapped_column(String(256), nullable=True)        # JSON with small details
+    # The check log for the admin, kept RETENTION_DAYS (tools.purge_old clears ip, target and line after that).
+    # target is "login@host:port"; line is the proxy exactly as typed, password included (the owner wants to
+    # be able to tell a user what is wrong with the proxy).
+    ip: Mapped[str | None] = mapped_column(String(45), nullable=True, index=True)
+    target: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    line: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    exit_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str | None] = mapped_column(String(12), nullable=True)
+
+
+class AdminIp(Base):
+    """Addresses the admin panel was used from: their tool checks count as test ones."""
+
+    __tablename__ = "admin_ips"
+
+    ip: Mapped[str] = mapped_column(String(45), primary_key=True)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db)
 
 
 class StoreProxy(Base):
@@ -175,6 +227,63 @@ class StoreOrder(Base):
     proxy_id: Mapped[int | None] = mapped_column(ForeignKey("store_proxies.id"), nullable=True)
     refunded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Telegram chat the order was made from in the bot: the proxy is sent there once it is ready.
+    tg_chat_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+
+
+class StoreQuote(Base):
+    """A price calculation in the store (app, site or bot): a purchase attempt that may not become an order."""
+
+    __tablename__ = "store_quotes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db, index=True)
+    license_key: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    product: Mapped[str] = mapped_column(String(16), nullable=False)
+    params: Mapped[str] = mapped_column(String(1024), nullable=False, default="{}")
+    amount_rub: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(32), nullable=True)   # why the quote failed, if it did
+    source: Mapped[str] = mapped_column(String(8), nullable=False, default="app")  # app | web | bot
+
+
+class ProviderEvent(Base):
+    """What a licensed user does in the app's proxy-providers section (ASocks, ProxyLine):
+    opened it, connected an API key, opened the cabinet. The balance is what the provider reported."""
+
+    __tablename__ = "provider_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db, index=True)
+    license_key: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)      # asocks | proxyline | "" for "open"
+    event: Mapped[str] = mapped_column(String(16), nullable=False)         # open | connect | cabinet | disconnect
+    balance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    tariff: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    proxies: Mapped[int | None] = mapped_column(Integer, nullable=True)    # ports in the provider cabinet
+    app_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class TgUser(Base):
+    """A person who opened the sales bot. Holds the language, the website cabinet token the bot buys
+    proxies into, the key the person linked, and the small state of a multi-step dialog."""
+
+    __tablename__ = "tg_users"
+
+    chat_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    first_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lang: Mapped[str] = mapped_column(String(2), nullable=False, default="ru")
+    # "W-" + 30 chars, the same token the website store uses: /kupit-proksi/#c=<token> opens the proxies
+    cabinet: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    license_key: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    # the /start parameter of the first visit (Telegram Ads campaign and other links)
+    source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    state: Mapped[str] = mapped_column(String(2048), nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_now_db)
+    blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class Device(Base):

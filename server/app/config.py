@@ -66,6 +66,8 @@ class Settings:
         self.SMTP_PASS: str = env.get("SMTP_PASS", "")
         self.SMTP_FROM: str = env.get("SMTP_FROM", "") or self.SMTP_USER
         # Reminders before a key ends and the help letter after a purchase (app/reminders.py)
+        # Monthly refresh of the DB-IP Lite files used by the site tools (app/geoip.py)
+        self.GEOIP_UPDATE: bool = env.get("GEOIP_UPDATE", "1").strip().lower() not in ("0", "false", "no", "")
         self.REMINDERS_ENABLED: bool = env.get("REMINDERS_ENABLED", "1").strip().lower() not in ("0", "false", "no", "")
         self.DATABASE_URL: str = env.get("DATABASE_URL", _default_db_url())
         self.MAX_DEVICES: int = int(env.get("MAX_DEVICES", "2") or 2)
@@ -85,6 +87,12 @@ class Settings:
         self.DEDICATED_HTTP_PROXY: str = env.get("DEDICATED_HTTP_PROXY", "")
         self.STORE_DC_PRICE_RUB: int = int(env.get("STORE_DC_PRICE_RUB", "400") or 400)
         self.STORE_DC_DAYS: int = int(env.get("STORE_DC_DAYS", "30") or 30)
+        # Static residential (ISP) dedicated IP: price per month and the terms on sale (months)
+        self.STORE_ISP_PRICE_RUB: int = int(env.get("STORE_ISP_PRICE_RUB", "850") or 850)
+        self.STORE_ISP_MONTHS: str = env.get("STORE_ISP_MONTHS", "1,2,3,6,12")
+        # every next term on sale is this much cheaper per month, never below the floor
+        self.STORE_ISP_STEP_RUB: int = int(env.get("STORE_ISP_STEP_RUB", "50") or 0)
+        self.STORE_ISP_MIN_MONTH_RUB: int = int(env.get("STORE_ISP_MIN_MONTH_RUB", "500") or 0)
         # Selling price basis per GB, USD (plus the payment fee and markup). An account is used for a
         # type only when its cost for that type is not above this, so traffic is never sold at a loss.
         self.STORE_TRAFFIC_USD_PER_GB: str = env.get("STORE_TRAFFIC_USD_PER_GB", "mobile:3,residential:3,datacenter:0.9")

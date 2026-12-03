@@ -19,9 +19,11 @@ from fastapi.staticfiles import StaticFiles
 from . import db
 from .config import SERVER_DIR, settings
 from .errors import ApiError
-from . import reminders
+from . import geoip, reminders
+from . import tools as tool_log
 from . import stars as stars_sales
-from .routers import admin, checkout, license, stars, store, webhook
+from . import tgbot
+from .routers import admin, checkout, license, stars, store, tools, webhook
 from .store import service as store_service
 from .models import Order
 from .orders import backfill_provider_details, check_order_with_provider  # noqa: F401
@@ -83,10 +85,13 @@ async def lifespan(app: FastAPI):
     thread.start()
     store_thread = threading.Thread(target=store_service.worker, args=(stop,), name="store-worker", daemon=True)
     store_thread.start()
+    threading.Thread(target=tool_log.retention_worker, args=(stop,), name="tool-log-purge", daemon=True).start()
+    if settings.GEOIP_UPDATE:
+        threading.Thread(target=geoip.updater, args=(stop,), name="geoip-update", daemon=True).start()
     if settings.REMINDERS_ENABLED:
         threading.Thread(target=reminders.worker, args=(stop,), name="license-letters", daemon=True).start()
     if settings.STARS_BOT_TOKEN:
-        threading.Thread(target=stars_sales.poller, args=(stop,), name="stars-bot", daemon=True).start()
+        threading.Thread(target=tgbot.poller, args=(stop,), name="telegram-bot", daemon=True).start()
     yield
     stop.set()
 
@@ -124,6 +129,7 @@ def create_app() -> FastAPI:
     app.include_router(stars.router)
     app.include_router(admin.router)
     app.include_router(store.router)
+    app.include_router(tools.router)
 
     # Web admin panel: a single self-contained page. Registered before the static mount.
     @app.middleware("http")

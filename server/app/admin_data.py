@@ -11,9 +11,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .models import Device, License, Order, StoreOrder, StoreProxy, from_db, iso_z, to_db, utcnow
+from .models import Device, License, Order, ProviderEvent, StoreOrder, StoreProxy, StoreQuote, from_db, iso_z, to_db, utcnow
 from .plans import PLANS
-from .store.service import _product_title
+from .store.service import _product_title, _product_title_raw
 
 MSK = timezone(timedelta(hours=3))
 
@@ -140,6 +140,8 @@ def license_dict(lic: License, with_devices: bool = True) -> dict:
         "state": license_state(lic),
         "is_test": is_test_email(lic.email),
         "device_count": len(lic.devices),
+        "max_devices": lic.max_devices(),
+        "extra_devices": lic.extra_devices or 0,
     }
     if with_devices:
         devices = sorted(lic.devices, key=lambda d: d.last_seen or d.activated_at, reverse=True)
@@ -166,6 +168,8 @@ def order_item(order: Order, lic_info: dict | None = None) -> dict:
         "provider_payment_id": order.provider_payment_id,
         "key": order.key,
         "renew_key": order.renew_key,
+        "devices": order.devices,
+        "add_devices": order.add_devices,
         "created_at": iso_z(order.created_at),
         "paid_at": iso_z(order.paid_at),
         "checked_at": iso_z(order.checked_at),
@@ -567,6 +571,73 @@ def store_summary(db: Session) -> dict:
     }
 
 
+def _owner_hint(db: Session, key: str) -> dict:
+    """Who a store owner key belongs to: a license (with email) or a website cabinet token."""
+    if key.startswith("W-"):
+        return {"kind": "web", "email": "", "key": key}
+    lic = db.scalar(select(License).where(License.key == key))
+    return {"kind": "license", "email": (lic.email or "") if lic else "", "key": key}
+
+
+def list_store_quotes(db: Session, limit: int = 100, days: int = 14) -> dict:
+    """Price calculations (purchase attempts) that may never have become orders, newest first."""
+    import json
+    since = to_db(utcnow() - timedelta(days=days))
+    rows = db.scalars(select(StoreQuote).where(StoreQuote.at >= since).order_by(StoreQuote.id.desc()).limit(limit)).all()
+    paid_keys = {k for (k,) in db.execute(select(StoreOrder.license_key).where(StoreOrder.created_at >= since,
+                                                                                  StoreOrder.status == "paid")).all()}
+    items = []
+    for q in rows:
+        try:
+            params = json.loads(q.params or "{}")
+        except ValueError:
+            params = {}
+        owner = _owner_hint(db, q.license_key)
+        items.append({"id": q.id, "at": iso_z(q.at), "key": q.license_key, "owner": owner["kind"], "email": owner["email"],
+                      "product": q.product, "title": _product_title_raw(q.product, params), "params": params,
+                      "amount_rub": q.amount_rub, "error": q.error, "source": q.source, "bought": q.license_key in paid_keys})
+    return {"items": items, "days": days}
+
+
+def provider_stats(db: Session, days: int = 90) -> dict:
+    """Per license and provider: when the key was connected, the last balance and how often the section opens."""
+    since = to_db(utcnow() - timedelta(days=days))
+    rows = db.scalars(select(ProviderEvent).where(ProviderEvent.at >= since).order_by(ProviderEvent.id.asc())).all()
+    opens = {}
+    accounts: dict[tuple[str, str], dict] = {}
+    for e in rows:
+        if e.event == "open":
+            opens[e.license_key] = opens.get(e.license_key, 0) + 1
+            continue
+        k = (e.license_key, e.provider)
+        acc = accounts.setdefault(k, {"key": e.license_key, "provider": e.provider, "connected_at": None, "last_at": None,
+                                      "balance": None, "currency": None, "tariff": None, "proxies": None, "disconnected": False,
+                                      "app_version": None})
+        acc["last_at"] = iso_z(e.at)
+        acc["app_version"] = e.app_version or acc["app_version"]
+        if e.event == "connect":
+            acc["connected_at"] = acc["connected_at"] or iso_z(e.at)
+            acc["disconnected"] = False
+        if e.event == "disconnect":
+            acc["disconnected"] = True
+        if e.balance is not None:
+            acc.update(balance=e.balance, currency=e.currency, tariff=e.tariff)
+        if e.proxies is not None:
+            acc["proxies"] = e.proxies
+    items = []
+    for acc in accounts.values():
+        owner = _owner_hint(db, acc["key"])
+        acc["email"] = owner["email"]
+        acc["opens"] = opens.get(acc["key"], 0)
+        items.append(acc)
+    items.sort(key=lambda a: a["last_at"] or "", reverse=True)
+    open_only = [{"key": k, "opens": n, "email": _owner_hint(db, k)["email"]} for k, n in opens.items()
+                 if not any(a["key"] == k for a in items)]
+    open_only.sort(key=lambda a: -a["opens"])
+    return {"items": items, "opened_without_key": open_only, "days": days,
+            "users_opened": len(opens), "users_connected": len({a["key"] for a in items})}
+
+
 # ---------- exports ----------
 
 EXPORT_HEADERS = ["№", "Создан (МСК)", "Статус", "Тариф", "Сумма ₽", "К зачислению ₽", "Платёжка",
@@ -634,3 +705,155 @@ def export_xlsx(rows: list[list]) -> bytes:
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+# ---------- site tools ----------
+
+ERROR_TEXT = {"bad_format": "неверный формат", "blocked_address": "внутренний адрес", "dns_failed": "имя не найдено",
+              "auth_failed": "неверный логин или пароль", "unreachable": "не отвечает", "timeout": "таймаут",
+              "bad_response": "странный ответ", "not_proxy": "не прокси"}
+
+
+def admin_ips(db: Session) -> list[str]:
+    """Addresses the admin panel was used from in the last 90 days: their checks are test ones."""
+    from .models import AdminIp
+    since = to_db(utcnow() - timedelta(days=90))
+    return list(db.scalars(select(AdminIp.ip).where(AdminIp.last_seen >= since)))
+
+
+def _tool_conds(db: Session, exclude_test: bool) -> list:
+    from .models import ToolEvent
+    if not exclude_test:
+        return []
+    ips = admin_ips(db)
+    return [or_(ToolEvent.ip.is_(None), ToolEvent.ip.notin_(ips))] if ips else []
+
+
+def tools_stats(db: Session, days: int = 30, now: datetime | None = None, exclude_test: bool = False) -> dict:
+    """Use of /proksi-cheker/ and /proverka-ip/ by Moscow day, plus breakdowns for the period."""
+    import json as _json
+    from .models import ToolEvent
+
+    now = now or utcnow()
+    today = to_msk(now).date()
+    first = today - timedelta(days=days - 1)
+    rows = db.execute(select(ToolEvent).where(ToolEvent.at >= to_db(msk_day_start_utc(first)),
+                                              *_tool_conds(db, exclude_test))).scalars().all()
+
+    by_day = {first + timedelta(days=i): {"proxy": 0, "proxy_ok": 0, "proxy_visitors": set(),
+                                          "ip": 0, "ip_visitors": set()} for i in range(days)}
+    proxy = {"total": 0, "ok": 0, "visitors": set(), "types": {}, "errors": {}, "countries": {},
+             "udp_yes": 0, "udp_no": 0, "ms": [], "clean": {}, "kinds": {}}
+    ip = {"total": 0, "visitors": set(), "countries": {}, "with_headers": 0}
+    rep = {"total": 0, "webrtc": {}, "tz": {}, "ipv6": {}, "lang": {}}
+    for e in rows:
+        day = to_msk(from_db(e.at)).date()
+        b = by_day.get(day)
+        if e.tool == "proxy":
+            proxy["total"] += 1
+            proxy["visitors"].add((day, e.visitor))
+            if b is not None:
+                b["proxy"] += 1
+                b["proxy_visitors"].add(e.visitor)
+            if e.ptype:
+                proxy["types"][e.ptype] = proxy["types"].get(e.ptype, 0) + 1
+            if e.ok:
+                proxy["ok"] += 1
+                if b is not None:
+                    b["proxy_ok"] += 1
+                if e.country:
+                    proxy["countries"][e.country] = proxy["countries"].get(e.country, 0) + 1
+                if e.ms:
+                    proxy["ms"].append(e.ms)
+                if e.ptype == "socks5" and e.udp is not None:
+                    proxy["udp_yes" if e.udp else "udp_no"] += 1
+                try:
+                    ex = _json.loads(e.extra or "{}")
+                except ValueError:
+                    ex = {}
+                if ex.get("clean"):
+                    proxy["clean"][ex["clean"]] = proxy["clean"].get(ex["clean"], 0) + 1
+                if ex.get("kind"):
+                    proxy["kinds"][ex["kind"]] = proxy["kinds"].get(ex["kind"], 0) + 1
+            else:
+                code = e.code or "unknown"
+                proxy["errors"][code] = proxy["errors"].get(code, 0) + 1
+        elif e.tool == "ip":
+            ip["total"] += 1
+            ip["visitors"].add((day, e.visitor))
+            if b is not None:
+                b["ip"] += 1
+                b["ip_visitors"].add(e.visitor)
+            if e.country:
+                ip["countries"][e.country] = ip["countries"].get(e.country, 0) + 1
+            if e.extra and "headers" in e.extra:
+                ip["with_headers"] += 1
+        elif e.tool == "ip_report":
+            rep["total"] += 1
+            try:
+                data = _json.loads(e.extra or "{}")
+            except ValueError:
+                data = {}
+            for k in ("webrtc", "tz", "ipv6", "lang"):
+                if data.get(k):
+                    rep[k][data[k]] = rep[k].get(data[k], 0) + 1
+
+    def top(d: dict, n: int = 8) -> list:
+        return sorted(d.items(), key=lambda kv: -kv[1])[:n]
+
+    ms = sorted(proxy["ms"])
+    return {
+        "days": [{"date": d.isoformat(), "proxy": v["proxy"], "proxy_ok": v["proxy_ok"],
+                  "proxy_visitors": len(v["proxy_visitors"]), "ip": v["ip"], "ip_visitors": len(v["ip_visitors"])}
+                 for d, v in sorted(by_day.items())],
+        "proxy": {"total": proxy["total"], "ok": proxy["ok"], "visitors": len(proxy["visitors"]),
+                  "types": proxy["types"], "udp_yes": proxy["udp_yes"], "udp_no": proxy["udp_no"],
+                  "clean": proxy["clean"], "kinds": proxy["kinds"],
+                  "median_ms": ms[len(ms) // 2] if ms else None,
+                  "errors": [{"code": c, "title": ERROR_TEXT.get(c, c), "count": n} for c, n in top(proxy["errors"])],
+                  "countries": [{"code": c, "count": n} for c, n in top(proxy["countries"])]},
+        "ip": {"total": ip["total"], "visitors": len(ip["visitors"]), "with_headers": ip["with_headers"],
+               "countries": [{"code": c, "count": n} for c, n in top(ip["countries"])]},
+        "ip_report": rep,
+    }
+
+
+def tool_events_list(db: Session, tool: str, limit: int = 200, exclude_test: bool = False) -> dict:
+    """The latest checks with the visitor IP: proxy checks with the proxy and the result,
+    IP checks with what the browser checks found (the ip_report sent right after)."""
+    import json as _json
+    from .models import ToolEvent
+
+    conds = [ToolEvent.tool == ("proxy" if tool == "proxy" else "ip"), *_tool_conds(db, exclude_test)]
+    total = db.scalar(select(func.count(ToolEvent.id)).where(*conds)) or 0
+    rows = db.scalars(select(ToolEvent).where(*conds).order_by(ToolEvent.id.desc()).limit(limit)).all()
+    items = []
+    if tool == "proxy":
+        for e in rows:
+            try:
+                ex = _json.loads(e.extra or "{}")
+            except ValueError:
+                ex = {}
+            items.append({"at": iso_z(e.at), "ip": e.ip, "proxy": e.target, "line": e.line, "type": e.ptype, "ok": e.ok,
+                          "error": e.code, "error_text": ERROR_TEXT.get(e.code, e.code) if e.code else None,
+                          "exit_ip": e.exit_ip, "country": e.country, "ms": e.ms, "udp": e.udp,
+                          "score": e.score, "clean": ex.get("clean"), "listed": ex.get("listed"), "kind": e.kind})
+    else:
+        reports = {}
+        if rows:
+            first_at = min(e.at for e in rows)
+            for r in db.scalars(select(ToolEvent).where(ToolEvent.tool == "ip_report", ToolEvent.at >= first_at)):
+                reports.setdefault(r.visitor, []).append(r)
+        for e in rows:
+            rep = next((r for r in reports.get(e.visitor, []) if timedelta(0) <= r.at - e.at <= timedelta(minutes=3)), None)
+            try:
+                data = _json.loads(rep.extra or "{}") if rep else {}
+            except ValueError:
+                data = {}
+            try:
+                hdr = _json.loads(e.extra or "{}").get("headers") or []
+            except ValueError:
+                hdr = []
+            items.append({"at": iso_z(e.at), "ip": e.ip, "country": e.country, "org": e.target,
+                          "webrtc": data.get("webrtc"), "tz": data.get("tz"), "ipv6": data.get("ipv6"), "headers": hdr})
+    return {"total": total, "items": items, "limit": limit}

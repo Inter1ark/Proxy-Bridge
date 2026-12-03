@@ -91,3 +91,34 @@ def traffic_cost_usd(ptype: str, gb: int) -> float:
 
 def dc_price_rub() -> int:
     return settings.STORE_DC_PRICE_RUB
+
+
+def isp_months() -> list[int]:
+    """Terms of the static residential IP on sale, in months (one month is 30 days at the vendor)."""
+    out = []
+    for part in (settings.STORE_ISP_MONTHS or "").split(","):
+        try:
+            m = int(part.strip())
+        except ValueError:
+            continue
+        if 1 <= m <= 12 and m not in out:
+            out.append(m)
+    return sorted(out) or [1]
+
+
+def isp_days(months: int) -> int:
+    """Vendor term for a number of months: 30 days a month, a year is 360 days."""
+    return 30 * months
+
+
+def isp_month_price_rub(months: int) -> int:
+    """Price of one month for a term: the base price, minus the step for each shorter term on sale
+    (1 month 850, 2 months 800 a month, 3 months 750, 6 months 700, 12 months 650)."""
+    terms = isp_months()
+    i = terms.index(months) if months in terms else 0
+    price = settings.STORE_ISP_PRICE_RUB - max(settings.STORE_ISP_STEP_RUB, 0) * i
+    return max(price, settings.STORE_ISP_MIN_MONTH_RUB, 1)
+
+
+def isp_price_rub(months: int) -> int:
+    return isp_month_price_rub(months) * months

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..errors import ApiError
-from ..models import StoreOrder
+from ..models import ProviderEvent, StoreOrder, StoreQuote
 from ..store import service
 
 router = APIRouter(prefix="/api/store", tags=["store"])
@@ -44,6 +44,28 @@ class ProxyRequest(Auth):
     proxy_id: int = 0
 
 
+class ProviderEventRequest(Auth):
+    provider: str = ""
+    event: str = ""
+    balance: float | None = None
+    currency: str = ""
+    tariff: str = ""
+    proxies: int | None = None
+    app_version: str = ""
+
+
+def log_quote(db: Session, lic, product: str, params: dict, amount: int | None, error: str | None,
+              source: str = "app") -> None:
+    """Keep every price calculation: the admin sees purchase attempts that never became orders."""
+    try:
+        import json
+        db.add(StoreQuote(license_key=lic.key, product=product[:16], params=json.dumps(params or {}, ensure_ascii=False)[:1024],
+                          amount_rub=amount, error=(error or None), source=source))
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+
+
 @router.post("/catalog")
 def catalog(req: Auth, db: Session = Depends(get_db)):
     service.auth(db, req.key, req.hwid, req.cabinet)
@@ -73,8 +95,27 @@ def availability(req: AvailabilityRequest, db: Session = Depends(get_db)):
 @router.post("/quote")
 def quote(req: OrderRequest, db: Session = Depends(get_db)):
     lic = service.auth(db, req.key, req.hwid, req.cabinet)
-    _, amount, _ = service.validate(db, lic, req.product, req.params)
+    source = "web" if req.cabinet else "app"
+    try:
+        _, amount, _ = service.validate(db, lic, req.product, req.params)
+    except ApiError as exc:
+        log_quote(db, lic, req.product, req.params, None, exc.code, source)
+        raise
+    log_quote(db, lic, req.product, req.params, amount, None, source)
     return {"ok": True, "amount_rub": amount}
+
+
+@router.post("/provider-event")
+def provider_event(req: ProviderEventRequest, db: Session = Depends(get_db)):
+    """The app reports what the user does in the proxy-providers section (statistics for the admin)."""
+    lic = service.auth(db, req.key, req.hwid)
+    if req.event not in ("open", "connect", "cabinet", "disconnect") or req.provider not in ("", "asocks", "proxyline"):
+        raise ApiError(400, "bad_request")
+    db.add(ProviderEvent(license_key=lic.key, provider=req.provider, event=req.event, balance=req.balance,
+                         currency=(req.currency or None)[:8] if req.currency else None, tariff=(req.tariff or "")[:64] or None,
+                         proxies=req.proxies, app_version=(req.app_version or "")[:32] or None))
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/order")

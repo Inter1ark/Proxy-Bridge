@@ -116,15 +116,40 @@ def reset_rate_limit() -> None:
         _fails.clear()
 
 
+_admin_ip_seen: dict[str, float] = {}
+
+
+def note_admin_ip(ip: str) -> None:
+    """Remember where the admin works from (at most once per 10 minutes per address)."""
+    now = time.monotonic()
+    if not ip or now - _admin_ip_seen.get(ip, -1e9) < 600:
+        return
+    _admin_ip_seen[ip] = now
+    try:
+        from . import db as dbmod
+        from .models import AdminIp, to_db, utcnow
+        with dbmod.SessionLocal() as s:
+            row = s.get(AdminIp, ip)
+            if row is None:
+                s.add(AdminIp(ip=ip))
+            else:
+                row.last_seen = to_db(utcnow())
+            s.commit()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def require_admin(request: Request,
                   x_admin_token: str | None = Header(default=None),
                   x_requested_with: str | None = Header(default=None)) -> str:
     """FastAPI dependency. Returns "token" or "cookie" (the auth method used)."""
     expected = settings.ADMIN_TOKEN
     if expected and x_admin_token and _eq(x_admin_token, expected):
+        note_admin_ip(client_ip(request))
         return "token"
     if verify_session(request.cookies.get(COOKIE_NAME)):
         if request.method.upper() not in SAFE_METHODS and x_requested_with != CSRF_HEADER_VALUE:
             raise ApiError(403, "csrf")
+        note_admin_ip(client_ip(request))
         return "cookie"
     raise ApiError(401, "unauthorized")

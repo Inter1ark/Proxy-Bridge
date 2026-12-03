@@ -69,6 +69,21 @@ def store(client, monkeypatch, mock_yookassa, issue_key):
     monkeypatch.setattr(dv, "balance", lambda acc: state["d_balance"][acc.key])
     monkeypatch.setattr(dv, "dc_countries", lambda days: ["BG", "DE"])
     monkeypatch.setattr(dv, "dc_product", lambda code, days: dict(product) if code in ("BG", "DE") else None)
+    monkeypatch.setattr(settings, "STORE_ISP_PRICE_RUB", 850)
+    monkeypatch.setattr(settings, "STORE_ISP_MONTHS", "1,2,3,6,12")
+    monkeypatch.setattr(settings, "STORE_ISP_STEP_RUB", 50)
+    monkeypatch.setattr(settings, "STORE_ISP_MIN_MONTH_RUB", 500)
+    # static residential: US for every term, PL only for one month; a year costs less per month at the vendor
+    isp_cost = {30: 5.39, 60: 10.78, 90: 16.17, 180: 32.34, 360: 58.21}
+    monkeypatch.setattr(dv, "isp_countries", lambda days: ["PL", "US"] if days == 30 else ["US"])
+
+    def isp_product(code, days):
+        if code == "US" or (code == "PL" and days == 30):
+            return {"id": f"isp-{code}-{days}", "location_country_code": code, "days": days,
+                    "price_usd": str(isp_cost[days]), "discounted_price": None, "stock_status": "in_stock"}
+        return None
+
+    monkeypatch.setattr(dv, "isp_product", isp_product)
 
     def buy(acc, product_id):
         if state["buy_error"]:
@@ -249,6 +264,71 @@ def test_dc_order_flow_and_unknown_outcome(client, store, db_session):
     order = db_session.query(StoreOrder).filter_by(token=token2).one()
     assert order.fulfill == "manual" and not order.refunded
     assert len(store["bought"]) == 1
+
+
+def test_isp_catalog_terms_and_prices(client, store):
+    data = post(client, "/catalog", store).json()
+    isp = data["isp"]
+    assert isp["price_rub_month"] == 850
+    assert [(t["months"], t["days"], t["price_rub_month"], t["price_rub"]) for t in isp["terms"]] == \
+        [(1, 30, 850, 850), (2, 60, 800, 1600), (3, 90, 750, 2250), (6, 180, 700, 4200), (12, 360, 650, 7800)]
+    assert isp["terms"][0]["countries"] == ["PL", "US"] and isp["terms"][-1]["countries"] == ["US"]
+    assert {c["code"] for c in isp["countries"]} == {"PL", "US"}
+    assert "vendor" not in post(client, "/catalog", store).text.lower()
+
+
+def test_isp_order_flow_and_renewal_keeps_the_term(client, store, db_session):
+    # a term the country does not have, and a term that is not on sale
+    r = post(client, "/order", store, product="isp", method="yookassa", params={"country": "PL", "months": 3})
+    assert r.status_code == 409 and r.json()["error"] == "unavailable"
+    r = post(client, "/quote", store, product="isp", params={"country": "US", "months": 4})
+    assert r.status_code == 400 and r.json()["error"] == "bad_months"
+    assert store["yk"]["created"] == []
+
+    r = post(client, "/order", store, product="isp", method="yookassa", params={"country": "US", "months": 3})
+    assert r.status_code == 200, r.text
+    assert r.json()["amount_rub"] == 2250
+    token = r.json()["token"]
+    pay(store, token)
+    post(client, "/order/status", store, token=token)
+    run(db_session)
+    assert store["bought"] == ["isp-US-90"]
+    store["d_orders"]["d-1"].update(order_status="success", connection_host="198.51.100.7",
+                                      connection_port=5000, connection_login="u", connection_password="p",
+                                      access_expires_at="2030-03-01T10:00:00Z")
+    run(db_session)
+    body = post(client, "/order/status", store, token=token).json()
+    assert body["state"] == "done"
+    proxy = body["proxy"]
+    assert proxy["kind"] == "isp" and proxy["type"] == "residential" and proxy["can_renew"] is True
+    p = db_session.get(StoreProxy, proxy["id"])
+    assert p.vendor == "dedicated" and p.ptype == "residential"
+
+    # renewal: the same term, at our price for that term
+    r = post(client, "/quote", store, product="dc_renew", params={"proxy_id": proxy["id"]})
+    assert r.json()["amount_rub"] == 2250
+    r = post(client, "/order", store, product="dc_renew", method="yookassa", params={"proxy_id": proxy["id"]})
+    assert r.status_code == 200, r.text
+    pay(store, r.json()["token"])
+    post(client, "/order/status", store, token=r.json()["token"])
+    run(db_session)
+    assert store["auto_renew"] == [("d-1", True)]
+
+
+def test_isp_month_price_never_goes_below_the_floor(monkeypatch):
+    monkeypatch.setattr(settings, "STORE_ISP_PRICE_RUB", 600)
+    monkeypatch.setattr(settings, "STORE_ISP_MONTHS", "1,2,3,6,12")
+    monkeypatch.setattr(settings, "STORE_ISP_STEP_RUB", 50)
+    monkeypatch.setattr(settings, "STORE_ISP_MIN_MONTH_RUB", 500)
+    assert [pricing.isp_month_price_rub(m) for m in (1, 2, 3, 6, 12)] == [600, 550, 500, 500, 500]
+
+
+def test_isp_without_vendor_balance_is_rejected_before_payment(client, store):
+    store["d_balance"]["dkey1"] = 10.0  # enough for a month (5.39), not for half a year (32.34)
+    r = post(client, "/order", store, product="isp", method="yookassa", params={"country": "US", "months": 6})
+    assert r.status_code == 409 and r.json()["error"] == "out_of_stock"
+    r = post(client, "/order", store, product="isp", method="yookassa", params={"country": "US", "months": 1})
+    assert r.status_code == 200, r.text
 
 
 def test_traffic_exhaustion_and_topup(client, store, db_session):
@@ -435,7 +515,7 @@ def test_dedicated_egress_fallback_and_stale_catalog(monkeypatch):
         dmod.buy(dmod.accounts()[0], "p1")
 
     # catalog keeps the last good list when the vendor is unreachable
-    dmod._cache["dc"] = (dmod.time.time() - 3600, [{"id": "x"}])
+    dmod._cache["datacenter"] = (dmod.time.time() - 3600, [{"id": "x"}])
     def down(proxy, acc, method, path, params, body):
         raise dmod.DedicatedError("proxy refused", sent=False)
     monkeypatch.setattr(dmod, "_request_via", down)

@@ -77,7 +77,7 @@ def _ok(lic: License) -> dict:
         "plan": lic.plan_id,
         "expires_at": iso_z(lic.expires_at),
         "activated_devices": len(lic.devices),
-        "max_devices": settings.MAX_DEVICES,
+        "max_devices": lic.max_devices(),
     }
 
 
@@ -87,7 +87,7 @@ def activate(req: LicenseRequest, request: Request, db: Session = Depends(get_db
     lic = _load_license(db, key)
     device = next((d for d in lic.devices if d.hwid == hwid), None)
     if device is None:
-        if len(lic.devices) >= settings.MAX_DEVICES:
+        if len(lic.devices) >= lic.max_devices():
             raise ApiError(403, "device_limit")
         device = Device(license=lic, hwid=hwid)
         db.add(device)

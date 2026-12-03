@@ -61,7 +61,7 @@ def _outro(kind: str) -> tuple[str, str]:
     return text, html_part
 
 
-def _text_body(key: str, plan_id: str, kind: str = "purchase") -> str:
+def _text_body(key: str, plan_id: str, kind: str = "purchase", devices: int | None = None) -> str:
     _, intro = _intro(plan_id, kind)
     outro, _ = _outro(kind)
     links = "".join(f"   {label}: {_site(path)}\n" for label, path in DOWNLOADS)
@@ -77,7 +77,7 @@ def _text_body(key: str, plan_id: str, kind: str = "purchase") -> str:
         f"купи прямо в программе на вкладке «Получить прокси» или на {_site('/kupit-proksi/')}\n"
         "4. На компьютере на вкладке «Главная» выбери программы и прокси для них или укажи прокси в строке "
         "«Все остальные программы» и нажми «Подключить». На телефоне выбери прокси и нажми кнопку подключения.\n\n"
-        f"Ключ работает на {settings.MAX_DEVICES} устройствах, например на ПК и телефоне. "
+        f"Ключ работает на {devices or settings.MAX_DEVICES} устройствах, например на ПК и телефоне. "
         "Лишнее устройство отвязывается в «Настройках».\n\n"
         f"{outro}"
         f"Вопросы: Telegram {SUPPORT_TG} или ответь на это письмо.\n"
@@ -85,7 +85,7 @@ def _text_body(key: str, plan_id: str, kind: str = "purchase") -> str:
     )
 
 
-def _html_body(key: str, plan_id: str, kind: str = "purchase") -> str:
+def _html_body(key: str, plan_id: str, kind: str = "purchase", devices: int | None = None) -> str:
     _, intro = _intro(plan_id, kind)
     _, outro = _outro(kind)
     e = html.escape
@@ -119,7 +119,7 @@ def _html_body(key: str, plan_id: str, kind: str = "purchase") -> str:
 <tr><td style="font-size:15px;line-height:1.6;padding-bottom:6px">2. При первом запуске введи ключ.</td></tr>
 <tr><td style="font-size:15px;line-height:1.6;padding-bottom:6px">3. На вкладке «Прокси» добавь адрес прокси и проверь его. Прокси ещё нет: купи прямо в программе на вкладке «Получить прокси» или на <a href="{_site('/kupit-proksi/')}" style="color:#2d5bff">сайте</a>.</td></tr>
 <tr><td style="font-size:15px;line-height:1.6;padding-bottom:16px">4. На компьютере на вкладке «Главная» выбери программы и прокси для них или укажи прокси в строке «Все остальные программы» и нажми «Подключить». На телефоне выбери прокси и нажми кнопку подключения.</td></tr>
-<tr><td style="font-size:14px;line-height:1.6;color:#4b5570;padding-bottom:16px">Ключ работает на {settings.MAX_DEVICES} устройствах, например на ПК и телефоне. Лишнее устройство отвязывается в «Настройках».</td></tr>
+<tr><td style="font-size:14px;line-height:1.6;color:#4b5570;padding-bottom:16px">Ключ работает на {devices or settings.MAX_DEVICES} устройствах, например на ПК и телефоне. Лишнее устройство отвязывается в «Настройках».</td></tr>
 {outro_row}
 <tr><td style="font-size:14px;line-height:1.6;color:#4b5570;border-top:1px solid #e6e9f2;padding-top:14px">Вопросы: <a href="{SUPPORT_TG}" style="color:#2d5bff">Telegram</a> или ответь на это письмо.<br><a href="{_site('/')}" style="color:#4b5570">proxybridge.org</a></td></tr>
 </table>
@@ -128,7 +128,7 @@ def _html_body(key: str, plan_id: str, kind: str = "purchase") -> str:
 """
 
 
-def build_message(to_email: str, key: str, plan_id: str, kind: str = "purchase") -> EmailMessage:
+def build_message(to_email: str, key: str, plan_id: str, kind: str = "purchase", devices: int | None = None) -> EmailMessage:
     if kind not in KINDS:
         raise ValueError(f"unknown email kind {kind}")
     subject, _ = _intro(plan_id, kind)
@@ -140,19 +140,19 @@ def build_message(to_email: str, key: str, plan_id: str, kind: str = "purchase")
     msg["Reply-To"] = sender
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=sender.split("@")[-1] if "@" in sender else "proxybridge.org")
-    msg.set_content(_text_body(key, plan_id, kind))
-    msg.add_alternative(_html_body(key, plan_id, kind), subtype="html")
+    msg.set_content(_text_body(key, plan_id, kind, devices))
+    msg.add_alternative(_html_body(key, plan_id, kind, devices), subtype="html")
     return msg
 
 
-def send_key_email(to_email: str, key: str, plan_id: str, kind: str = "purchase") -> bool:
+def send_key_email(to_email: str, key: str, plan_id: str, kind: str = "purchase", devices: int | None = None) -> bool:
     """Returns True if the email was handed to the SMTP server."""
     if not to_email:
         return False
     if not settings.smtp_configured:
         logger.info("SMTP not configured; key for %s (plan %s) is %s", to_email, plan_id, key)
         return False
-    return _deliver(build_message(to_email, key, plan_id, kind), f"key email (plan {plan_id})")
+    return _deliver(build_message(to_email, key, plan_id, kind, devices), f"key email (plan {plan_id})")
 
 
 def _deliver(msg: EmailMessage, what: str) -> bool:
@@ -284,6 +284,22 @@ def renewal_message(to_email: str, key: str, plan_id: str, expires_at: datetime 
          "Вводить ключ заново не нужно. Если программа уже показала, что срок истёк, перезапусти её "
          "или вставь этот же ключ в окно активации."],
         None, key=key, small=[f"Тариф: {_plan_title(plan_id)}."])
+
+
+def devices_message(to_email: str, key: str, added: int, total: int, expires_at: datetime | None) -> EmailMessage:
+    until = "бессрочно" if expires_at is None else f"до {human_date(expires_at)} включительно"
+    return _simple_message(
+        to_email, "К ключу ProxyBridge добавлены устройства",
+        [f"Оплата получена. Ключ {key} теперь работает на {total} устройствах ({until}).",
+         "Вводить ключ заново не нужно: просто активируй его на новом устройстве. "
+         "Если программа ещё показывает прежний лимит, перезапусти её."],
+        None, key=key, small=[f"Добавлено устройств: {added}."])
+
+
+def send_devices_email(to_email: str | None, key: str, added: int, total: int, expires_at: datetime | None) -> bool:
+    if not to_email:
+        return False
+    return _deliver(devices_message(to_email, key, added, total, expires_at), f"devices email for {key}")
 
 
 def send_renewal_email(to_email: str | None, key: str, plan_id: str, expires_at: datetime | None) -> bool:

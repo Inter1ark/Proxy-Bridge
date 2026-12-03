@@ -114,3 +114,45 @@ def test_payment_with_wrong_amount_is_not_accepted(client, db_session):
 def test_support_and_terms(client):
     assert "support@proxybridge.org" in hook(client, message("/paysupport"))["text"]
     assert "offer.html" in hook(client, message("/terms", lang="en"))["text"]
+
+
+def test_stars_help(client):
+    assert "PremiumBot" in hook(client, message("/stars"))["text"]
+    assert "fragment.com/stars" in hook(client, message("/stars", lang="en"))["text"]
+    assert "/stars" in hook(client, message("/start"))["text"]
+    cq = {"update_id": 9, "callback_query": {"id": "c9", "from": user(), "data": "howstars",
+                                             "message": {"message_id": 3, "chat": {"id": CHAT, "type": "private"}}}}
+    assert "Мои звёзды" in hook(client, cq)["text"]
+
+
+def test_invoice_has_pay_and_help_buttons(client):
+    cq = {"update_id": 10, "callback_query": {"id": "c10", "from": user(), "data": "buy:month",
+                                              "message": {"message_id": 3, "chat": {"id": CHAT, "type": "private"}}}}
+    inv = hook(client, cq)
+    rows = inv["reply_markup"]["inline_keyboard"]
+    assert rows[0][0]["pay"] is True and "150" in rows[0][0]["text"]
+    assert rows[1][0]["url"] == "tg://stars_topup?balance=150" and rows[2][0]["callback_data"] == "howstars"
+    help_kb = hook(client, message("/stars"))["reply_markup"]["inline_keyboard"]
+    assert [r[0]["url"] for r in help_kb] == ["tg://stars_topup?balance=150", "tg://stars_topup?balance=375",
+                                               "tg://stars_topup?balance=1000", "tg://stars"]
+
+
+def test_send_retries_without_tg_buttons():
+    from app import stars
+    calls = []
+
+    class Resp:
+        def __init__(self, ok):
+            self.ok = ok
+
+        def json(self):
+            return {"ok": True} if self.ok else {"ok": False, "description": "Bad Request: BUTTON_URL_INVALID"}
+
+    class C:
+        def post(self, url, json):
+            calls.append(dict(json))
+            return Resp(len(calls) > 1)
+
+    kb = {"inline_keyboard": [[{"text": "Pay", "pay": True}], [{"text": "Top", "url": "tg://stars_topup?balance=1"}]]}
+    stars._send(C(), "x/", {"method": "sendInvoice", "chat_id": 1, "reply_markup": kb})
+    assert len(calls) == 2 and calls[1]["reply_markup"] == {"inline_keyboard": [[{"text": "Pay", "pay": True}]]}

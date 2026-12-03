@@ -130,6 +130,19 @@ def _order_conds(status, method, plan, q, date_from, date_to, exclude_test) -> l
                                     date_from=date_from, date_to=date_to, exclude_test=exclude_test)
 
 
+@router.get("/tools", dependencies=[Depends(require_admin)])
+def tools_stats(days: int = Query(default=30, ge=1, le=180), exclude_test: bool = False, db: Session = Depends(get_db)):
+    return admin_data.tools_stats(db, days=days, exclude_test=exclude_test)
+
+
+@router.get("/tools/events", dependencies=[Depends(require_admin)])
+def tools_events(tool: str = "proxy", limit: int = Query(default=200, ge=1, le=1000), exclude_test: bool = False,
+                 db: Session = Depends(get_db)):
+    if tool not in ("proxy", "ip"):
+        raise ApiError(400, "bad_tool")
+    return admin_data.tool_events_list(db, tool, limit=limit, exclude_test=exclude_test)
+
+
 @router.get("/orders", dependencies=[Depends(require_admin)])
 def list_orders(status: str | None = None, method: str | None = None, plan: str | None = None,
                 q: str | None = None, date_from: str | None = None, date_to: str | None = None,
@@ -252,6 +265,19 @@ def license_reset_devices(key: str, db: Session = Depends(get_db)):
     return data
 
 
+class DeviceSlotsRequest(BaseModel):
+    count: int = 1
+
+
+@router.post("/licenses/{key}/add-device", dependencies=[Depends(require_admin)])
+def license_add_device(key: str, req: DeviceSlotsRequest, db: Session = Depends(get_db)):
+    """Give the key more device slots (count may be negative to take them back)."""
+    lic = _load_license(db, key)
+    lic.extra_devices = max(0, min(50, (lic.extra_devices or 0) + req.count))
+    db.commit()
+    return _license_response(db, lic)
+
+
 class ExtendRequest(BaseModel):
     days: int = 30
 
@@ -300,6 +326,16 @@ def store_proxies(status: str | None = None, q: str | None = None,
 @router.get("/store/summary", dependencies=[Depends(require_admin)])
 def store_summary(db: Session = Depends(get_db)):
     return admin_data.store_summary(db)
+
+
+@router.get("/store/quotes", dependencies=[Depends(require_admin)])
+def store_quotes(limit: int = Query(100, ge=1, le=500), days: int = Query(14, ge=1, le=365), db: Session = Depends(get_db)):
+    return admin_data.list_store_quotes(db, limit=limit, days=days)
+
+
+@router.get("/providers", dependencies=[Depends(require_admin)])
+def providers(days: int = Query(90, ge=1, le=365), db: Session = Depends(get_db)):
+    return admin_data.provider_stats(db, days=days)
 
 
 def _get_store_order(db: Session, order_id: int) -> StoreOrder:

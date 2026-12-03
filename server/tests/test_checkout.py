@@ -7,7 +7,8 @@ def test_plans_list(client):
     assert r.status_code == 200
     plans = r.json()
     assert [p["id"] for p in plans] == ["month", "3months", "lifetime"]
-    assert plans[0] == {"id": "month", "title": "1 месяц", "price_rub": 99, "days": 30, "price_stars": 150}
+    assert plans[0] == {"id": "month", "title": "1 месяц", "price_rub": 99, "days": 30, "price_stars": 150,
+                        "device_rub_x2": 99, "device_stars": 75, "base_devices": 2, "max_devices": 10}
     assert plans[1]["price_rub"] == 249 and plans[1]["days"] == 90
     assert plans[2]["price_rub"] == 699 and plans[2]["days"] is None
 

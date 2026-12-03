@@ -2,7 +2,8 @@
 
 Products:
   dc        dedicated datacenter proxy for a fixed term, unlimited traffic
-  dc_renew  one more term for a dedicated proxy (vendor auto renewal is armed once)
+  isp       dedicated static residential (ISP) proxy for 1 to 12 months, unlimited traffic
+  dc_renew  one more term for a dedicated proxy, dc or isp (vendor auto renewal is armed once)
   traffic   pay per GB port: country, optional region and city, type, rotation
   topup     more GB for an existing traffic port
 
@@ -42,7 +43,8 @@ except ImportError:  # pragma: no cover
 
 logger = logging.getLogger("proxybridge.store")
 
-PRODUCTS = ("dc", "dc_renew", "traffic", "topup")
+PRODUCTS = ("dc", "isp", "dc_renew", "traffic", "topup")
+DEDICATED_KINDS = ("dc", "isp")
 METHODS = ("yookassa", "cryptobot")
 ROTATIONS = ("static", "interval", "request")
 TTL_MAX = 1440
@@ -105,7 +107,7 @@ def auth(db: Session, key: str, hwid: str, cabinet: str = ""):
 # ----------------------------------------------------------------------------
 
 def catalog() -> dict:
-    out: dict = {"methods": list(METHODS), "dc": None, "traffic": None}
+    out: dict = {"methods": list(METHODS), "dc": None, "isp": None, "traffic": None}
     if not settings.STORE_ENABLED:
         return out
     if dedicated.accounts():
@@ -115,6 +117,10 @@ def catalog() -> dict:
                          "countries": [country_info(c) for c in codes]}
         except dedicated.DedicatedError as exc:
             logger.warning("catalog: dedicated list failed: %s", exc)
+        try:
+            out["isp"] = isp_catalog()
+        except dedicated.DedicatedError as exc:
+            logger.warning("catalog: isp list failed: %s", exc)
     if traffic.accounts():
         try:
             rate = pricing.usd_rub()
@@ -129,6 +135,28 @@ def catalog() -> dict:
         except (traffic.TrafficError, pricing.PriceError) as exc:
             logger.warning("catalog: traffic list failed: %s", exc)
     return out
+
+
+def isp_catalog() -> dict | None:
+    """Terms with prices and, for each term, the countries in stock."""
+    terms, all_codes = [], set()
+    for m in pricing.isp_months():
+        codes = dedicated.isp_countries(pricing.isp_days(m))
+        if codes:
+            terms.append({"months": m, "days": pricing.isp_days(m), "price_rub": pricing.isp_price_rub(m),
+                          "price_rub_month": pricing.isp_month_price_rub(m), "countries": codes})
+            all_codes.update(codes)
+    if not terms:
+        return None
+    return {"price_rub_month": settings.STORE_ISP_PRICE_RUB, "terms": terms,
+            "countries": [country_info(c) for c in sorted(all_codes)]}
+
+
+def _isp_months_of(db: Session, p: StoreProxy) -> int:
+    """The term a static residential proxy was bought for (its renewals use the same term)."""
+    order = db.scalar(select(StoreOrder).where(StoreOrder.product == "isp", StoreOrder.proxy_id == p.id))
+    m = _int(json.loads(order.params or "{}").get("months"), 1) if order else 1
+    return m if 1 <= m <= 12 else 1
 
 
 def states(country_id: int) -> list[dict]:
@@ -189,13 +217,34 @@ def validate(db: Session, lic: License, product: str, params: dict) -> tuple[dic
             raise ApiError(409, "unavailable")
         return {"country": code}, pricing.dc_price_rub(), dedicated.product_price(item)
 
+    if product == "isp":
+        code = str(params.get("country") or "").upper()
+        months = _int(params.get("months"), 1)
+        if months not in pricing.isp_months():
+            raise ApiError(400, "bad_months")
+        try:
+            item = dedicated.isp_product(code, pricing.isp_days(months))
+        except dedicated.DedicatedError:
+            raise ApiError(502, "vendor_error")
+        if item is None:
+            raise ApiError(409, "unavailable")
+        return {"country": code, "months": months}, pricing.isp_price_rub(months), dedicated.product_price(item)
+
     if product == "dc_renew":
         p = _own_proxy(db, lic, params.get("proxy_id"))
         expires = from_db(p.expires_at)
-        if p.kind != "dc" or p.status != "active" or not expires or expires <= utcnow() + timedelta(minutes=30):
+        if p.kind not in DEDICATED_KINDS or p.status != "active" or not expires or expires <= utcnow() + timedelta(minutes=30):
             raise ApiError(409, "cannot_renew")
         if p.renew_pending > 0 or _open_order_for(db, p.id):
             raise ApiError(409, "renew_pending")
+        if p.kind == "isp":
+            months = _isp_months_of(db, p)
+            try:
+                item = dedicated.isp_product(p.country_code, pricing.isp_days(months))
+            except dedicated.DedicatedError:
+                item = None
+            cost = dedicated.product_price(item) if item else 0.0
+            return {"proxy_id": p.id}, pricing.isp_price_rub(months), cost
         try:
             item = dedicated.dc_product(p.country_code, days)
         except dedicated.DedicatedError:
@@ -337,7 +386,7 @@ def pick_dedicated_account(cost_usd: float, prefer_fp: str | None = None) -> ded
 
 
 def ensure_capacity(db: Session, lic: License, product: str, params: dict, cost_usd: float) -> None:
-    if product in ("dc", "dc_renew"):
+    if product in ("dc", "isp", "dc_renew"):
         prefer = None
         if product == "dc_renew":
             prefer = _own_proxy(db, lic, params["proxy_id"]).account
@@ -364,7 +413,20 @@ def return_url(token: str = "", web: bool = False) -> str:
     return settings.BASE_URL + "/store-paid.html"
 
 
-def create_order(db: Session, lic: License, product: str, params: dict, method: str) -> StoreOrder:
+def _bot_event(order: StoreOrder, event: str, proxy: StoreProxy | None = None) -> None:
+    """Tell the Telegram sales bot about an order made there (no-op for site and app orders)."""
+    if not getattr(order, "tg_chat_id", None):
+        return
+    try:
+        from ..tgbot import hooks
+        hooks.store_event(order, event, proxy)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("store: bot hook %s for %s failed: %s", event, order.id, exc)
+
+
+def create_order(db: Session, lic: License, product: str, params: dict, method: str,
+                 return_to: str | None = None) -> StoreOrder:
+    """return_to: where the payment page sends the buyer back (the Telegram bot passes its deep link)."""
     web = isinstance(lic, WebOwner)
     if not settings.STORE_ENABLED:
         raise ApiError(503, "store_disabled")
@@ -375,15 +437,16 @@ def create_order(db: Session, lic: License, product: str, params: dict, method: 
 
     token = secrets.token_urlsafe(24)
     description = {"dc": "ProxyBridge: прокси на 30 дней", "dc_renew": "ProxyBridge: продление прокси",
+                   "isp": f"ProxyBridge: резидентский IP на {clean.get('months')} мес.",
                    "traffic": f"ProxyBridge: прокси, {clean.get('gb')} ГБ",
                    "topup": f"ProxyBridge: трафик {clean.get('gb')} ГБ"}[product]
     try:
         if method == "yookassa":
-            payment = yookassa.create_payment(amount, description, token, return_url(token, web))
+            payment = yookassa.create_payment(amount, description, token, return_to or return_url(token, web))
             provider_id, pay_url = payment["id"], payment["confirmation_url"]
         else:
             invoice = cryptopay.create_invoice(amount, description, "store:" + token,
-                                               paid_btn_url=return_url(token, web))
+                                               paid_btn_url=return_to or return_url(token, web))
             provider_id, pay_url = invoice["invoice_id"], invoice["pay_url"]
     except (yookassa.YooKassaError, cryptopay.CryptoPayError) as exc:
         logger.error("store checkout provider error (%s): %s", method, exc)
@@ -423,6 +486,7 @@ def _mark_paid(db: Session, order: StoreOrder) -> None:
         logger.info("store order %s paid (%s, %s RUB)", order.id, order.product, order.amount_rub)
         notify.send_admin(f"🟩 Магазин прокси: оплата\nТовар: {_product_title(order)}\n"
                           f"Сумма: {order.amount_rub} ₽ ({order.method})\nЗаказ: S{order.id}")
+        _bot_event(order, "paid")
 
 
 def check_payment(db: Session, order: StoreOrder) -> StoreOrder:
@@ -488,6 +552,7 @@ def _done(db: Session, order: StoreOrder, proxy: StoreProxy | None = None) -> No
     db.commit()
     where = f"{proxy.country_code} {proxy.ptype}" if proxy else ""
     notify.send_admin(f"✅ Магазин прокси: выдано\nТовар: {_product_title(order)} {where}\nЗаказ: S{order.id}")
+    _bot_event(order, "done", proxy)
 
 
 def _fail(db: Session, order: StoreOrder, reason: str, refund: bool) -> None:
@@ -511,6 +576,7 @@ def _fail(db: Session, order: StoreOrder, reason: str, refund: bool) -> None:
     notify.send_admin(f"🟥 Магазин прокси: ошибка выдачи\nТовар: {_product_title(order)}\n"
                       f"Сумма: {order.amount_rub} ₽ ({order.method})\nПричина: {reason[:200]}\n"
                       f"Итог: {refunded_note}\nЗаказ: S{order.id}")
+    _bot_event(order, "failed")
 
 
 def _manual(db: Session, order: StoreOrder, reason: str) -> None:
@@ -519,6 +585,7 @@ def _manual(db: Session, order: StoreOrder, reason: str) -> None:
     db.commit()
     notify.send_admin(f"🟨 Магазин прокси: нужна проверка\nТовар: {_product_title(order)}\n"
                       f"Причина: {reason[:200]}\nЗаказ: S{order.id}")
+    _bot_event(order, "manual")
 
 
 def fulfill(db: Session, order: StoreOrder) -> None:
@@ -528,6 +595,8 @@ def fulfill(db: Session, order: StoreOrder) -> None:
     try:
         if order.product == "dc":
             _fulfill_dc(db, order, params)
+        elif order.product == "isp":
+            _fulfill_dc(db, order, params, kind="isp")
         elif order.product == "dc_renew":
             _fulfill_dc_renew(db, order, params)
         elif order.product == "traffic":
@@ -542,10 +611,13 @@ def fulfill(db: Session, order: StoreOrder) -> None:
             _manual(db, order, f"internal error: {type(exc).__name__}")
 
 
-def _fulfill_dc(db: Session, order: StoreOrder, params: dict) -> None:
+def _fulfill_dc(db: Session, order: StoreOrder, params: dict, kind: str = "dc") -> None:
     code = params["country"]
     try:
-        item = dedicated.dc_product(code, settings.STORE_DC_DAYS)
+        if kind == "isp":
+            item = dedicated.isp_product(code, pricing.isp_days(_int(params.get("months"), 1)))
+        else:
+            item = dedicated.dc_product(code, settings.STORE_DC_DAYS)
     except dedicated.DedicatedError as exc:
         return _fail(db, order, f"catalog: {exc}", refund=True)
     if item is None:
@@ -553,8 +625,8 @@ def _fulfill_dc(db: Session, order: StoreOrder, params: dict) -> None:
     acc = pick_dedicated_account(dedicated.product_price(item))
     if acc is None:
         return _fail(db, order, "vendor balance too low", refund=True)
-    p = StoreProxy(license_key=order.license_key, kind="dc", vendor="dedicated", account=acc.fp,
-                   country_code=code, ptype="datacenter", status="provisioning")
+    p = StoreProxy(license_key=order.license_key, kind=kind, vendor="dedicated", account=acc.fp,
+                   country_code=code, ptype="residential" if kind == "isp" else "datacenter", status="provisioning")
     db.add(p)
     db.commit()
     order.proxy_id = p.id
@@ -666,7 +738,7 @@ def advance_working(db: Session, order: StoreOrder) -> None:
     if p is None:
         return
     age = utcnow() - from_db(order.paid_at or order.created_at)
-    if order.product == "dc":
+    if order.product in DEDICATED_KINDS:
         if not order.vendor_order_id:
             return
         acc = dedicated.account_by_fp(p.account)
@@ -808,7 +880,7 @@ def tick(db: Session) -> None:
             try:
                 if p.kind == "traffic":
                     sync_traffic(db, p)
-                elif p.kind == "dc" and p.status == "active":
+                elif p.kind in DEDICATED_KINDS and p.status == "active":
                     sync_dc(db, p)
             except (traffic.TrafficError, dedicated.DedicatedError) as exc:
                 db.rollback()
@@ -839,6 +911,8 @@ def _product_title(order: StoreOrder) -> str:
 def _product_title_raw(product: str, params: dict) -> str:
     if product == "dc":
         return f"выделенный прокси {params.get('country', '')} на {settings.STORE_DC_DAYS} дней"
+    if product == "isp":
+        return f"статичный резидентский IP {params.get('country', '')} на {params.get('months', 1)} мес."
     if product == "dc_renew":
         return "продление выделенного прокси"
     if product == "traffic":
@@ -864,7 +938,7 @@ def proxy_view(p: StoreProxy) -> dict:
         "gb_used": round(p.bytes_used / traffic.BYTES_PER_GB, 3) if p.kind == "traffic" else None,
         "expires_at": iso_z(p.expires_at),
         "renew_pending": p.renew_pending > 0,
-        "can_renew": p.kind == "dc" and p.status == "active" and p.renew_pending == 0
+        "can_renew": p.kind in DEDICATED_KINDS and p.status == "active" and p.renew_pending == 0
         and bool(expires and expires > utcnow() + timedelta(minutes=30)),
         "can_topup": p.kind == "traffic" and p.status in ("active", "exhausted"),
         "can_refresh_ip": p.kind == "traffic" and p.status == "active",

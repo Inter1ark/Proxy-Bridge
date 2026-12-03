@@ -376,6 +376,7 @@ public sealed class ProvidersViewModel : ViewModelBase
     {
         Screen = "list";
         KeyStatus.Clear();
+        StoreService.Instance.ReportProviderEvent("", "open");
         OnPropertyChanged(nameof(AsocksConnected));
         OnPropertyChanged(nameof(ProxyLineConnected));
         OnPropertyChanged(nameof(AsocksNotConnected));
@@ -417,6 +418,7 @@ public sealed class ProvidersViewModel : ViewModelBase
             var account = IsAsocks ? await new AsocksClient(key).GetAccountAsync() : await new ProxyLineClient(key).GetAccountAsync();
             ProviderKeyStore.Set(_provider, key);
             AppLog.Info($"Provider {_provider} connected");
+            StoreService.Instance.ReportProviderEvent(_provider, "connect", account);
             KeyText = "";
             KeyStatus.Clear();
             SetAccount(account);
@@ -437,6 +439,7 @@ public sealed class ProvidersViewModel : ViewModelBase
     {
         ProviderKeyStore.Set(_provider, "");
         AppLog.Info($"Provider {_provider} disconnected");
+        StoreService.Instance.ReportProviderEvent(_provider, "disconnect");
         SetAccount(null);
         FillRows(Array.Empty<ProviderProxy>());
         Screen = "list";
@@ -466,6 +469,7 @@ public sealed class ProvidersViewModel : ViewModelBase
             var proxies = provider == AsocksClient.Id ? await new AsocksClient(key).GetProxiesAsync() : await new ProxyLineClient(key).GetProxiesAsync();
             if (provider != _provider) return;
             FillRows(proxies);
+            StoreService.Instance.ReportProviderEvent(provider, "cabinet", _account, proxies.Count);
             await countries;
             if (provider == ProxyLineClient.Id) QueuePrice();
         }

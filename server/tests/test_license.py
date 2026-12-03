@@ -52,6 +52,23 @@ def test_device_limit_and_deactivate(client, issue_key):
     assert _act(client, key, HWID_C).json()["activated_devices"] == 2
 
 
+def test_extra_device_slots(client, issue_key, admin_headers):
+    key = issue_key("month")
+    assert _act(client, key, HWID_A).status_code == 200
+    assert _act(client, key, HWID_B).status_code == 200
+    assert _act(client, key, HWID_C).status_code == 403
+
+    r = client.post(f"/api/admin/licenses/{key}/add-device", json={"count": 1}, headers=admin_headers)
+    assert r.status_code == 200 and r.json()["license"]["max_devices"] == 3 and r.json()["license"]["extra_devices"] == 1
+    data = _act(client, key, HWID_C).json()
+    assert data["ok"] is True and data["activated_devices"] == 3 and data["max_devices"] == 3
+
+    # taking the slot back never drops below the standard limit and keeps bound devices
+    r = client.post(f"/api/admin/licenses/{key}/add-device", json={"count": -5}, headers=admin_headers)
+    assert r.json()["license"]["max_devices"] == 2 and r.json()["license"]["device_count"] == 3
+    assert _act(client, key, HWID_C, "verify").status_code == 200
+
+
 def test_lifetime_has_null_expiry(client, issue_key):
     key = issue_key("lifetime")
     data = _act(client, key, HWID_A).json()
