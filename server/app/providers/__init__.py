@@ -1,1 +1,1 @@
-"""Payment provider clients (YooKassa, CryptoBot)."""
+"""Payment provider clients (YooKassa, CryptoBot, xRocket)."""

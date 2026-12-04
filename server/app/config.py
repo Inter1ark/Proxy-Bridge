@@ -51,6 +51,9 @@ class Settings:
             "YOOKASSA_RETURN_URL", self.BASE_URL + "/success.html?token={token}"
         )
         self.CRYPTOPAY_API_TOKEN: str = env.get("CRYPTOPAY_API_TOKEN", "")
+        # xRocket Pay (current API, JWT): invoices in USDT at their RUB rate; the webhook secret is optional.
+        self.XROCKET_API_TOKEN: str = env.get("XROCKET_API_TOKEN", "")
+        self.XROCKET_WEBHOOK_SECRET: str = env.get("XROCKET_WEBHOOK_SECRET", "")
         self.SMTP_HOST: str = env.get("SMTP_HOST", "")
         self.SMTP_PORT: int = int(env.get("SMTP_PORT", "587") or 587)
         self.TELEGRAM_BOT_TOKEN: str = env.get("TELEGRAM_BOT_TOKEN", "")

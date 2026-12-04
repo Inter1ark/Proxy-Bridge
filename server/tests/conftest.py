@@ -36,6 +36,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "YOOKASSA_SHOP_ID", "shop")
     monkeypatch.setattr(settings, "YOOKASSA_SECRET_KEY", "secret")
     monkeypatch.setattr(settings, "CRYPTOPAY_API_TOKEN", "token")
+    monkeypatch.setattr(settings, "XROCKET_API_TOKEN", "jwt")
+    monkeypatch.setattr(settings, "XROCKET_WEBHOOK_SECRET", "")
     app_db.configure("sqlite:///" + (tmp_path / "test.db").as_posix())
     app = create_app()
     with TestClient(app) as c:
@@ -123,4 +125,31 @@ def mock_cryptopay(monkeypatch):
 
     monkeypatch.setattr("app.providers.cryptopay.create_invoice", fake_create_invoice)
     monkeypatch.setattr("app.providers.cryptopay.get_invoice", fake_get_invoice)
+    return state
+
+
+@pytest.fixture
+def mock_xrocket(monkeypatch):
+    """xRocket invoices live in USDT; the fake keeps the rouble amount and the converted USDT price."""
+    state = {"invoices": {}, "rate": 80.0}
+
+    def fake_create_invoice(amount_rub, description, payload, expires_in=3600, paid_btn_url=None):
+        from app.providers.xrocket import usdt_amount
+        iid = str(5000 + len(state["invoices"]))
+        state["invoices"][iid] = {"id": iid, "status": "active", "amount_rub": amount_rub, "clientInvoiceId": payload,
+                                  "priceAmount": usdt_amount(amount_rub, state["rate"]), "priceCurrency": "USDT",
+                                  "paid_asset": None}
+        return {"invoice_id": iid, "pay_url": f"https://t.me/xrocket?start=inv_{iid}", "status": "active",
+                "amount_usdt": state["invoices"][iid]["priceAmount"], "rate": state["rate"]}
+
+    def fake_get_invoice(invoice_id):
+        inv = state["invoices"].get(str(invoice_id))
+        if inv is None:
+            return None
+        inv = dict(inv)
+        inv["paid_asset"] = "USDT" if inv["status"] == "paid" else None
+        return inv
+
+    monkeypatch.setattr("app.providers.xrocket.create_invoice", fake_create_invoice)
+    monkeypatch.setattr("app.providers.xrocket.get_invoice", fake_get_invoice)
     return state

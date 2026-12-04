@@ -6,7 +6,7 @@ text edits the last menu message too (its id is kept in TgUser.state["mid"]); on
 deliveries after a payment (hooks.py) are new messages.
 
 handle_update(db, update) returns the list of Bot API calls that answer one update (api.send sends
-them). Payments: YooKassa and CryptoBot open a payment page and the server's order pollers notice the
+them). Payments: YooKassa, CryptoBot and xRocket open a payment page and the server's order pollers notice the
 payment and call the hooks that deliver the key or the proxy; Telegram Stars invoices, pre-checkout
 and payment updates are handled by app.stars.
 """
@@ -47,7 +47,7 @@ TTL_OPTIONS = (5, 10, 30, 60, 180, 720, 1440)
 TR_TYPES = ("mobile", "residential", "datacenter")
 CATALOG_TTL = 120
 CAPTION_MAX = 1024
-METHOD_CODES = {"y": "yookassa", "c": "cryptobot", "s": "stars"}
+METHOD_CODES = {"y": "yookassa", "c": "cryptobot", "x": "xrocket", "s": "stars"}
 
 
 @dataclass
@@ -352,7 +352,8 @@ def screen_devices(lang: str, plan) -> View:
 
 def method_rows(lang: str, prefix: str, amount: int, stars_price: int | None, back: str) -> dict:
     rows = [[btn("💳 " + t(lang, "method.yookassa", rub=amount), f"{prefix}:y")],
-            [btn("₿ " + t(lang, "method.cryptobot", rub=amount), f"{prefix}:c")]]
+            [btn("₿ " + t(lang, "method.cryptobot", rub=amount), f"{prefix}:c")],
+            [btn("🚀 " + t(lang, "method.xrocket", rub=amount), f"{prefix}:x")]]
     if stars_price:
         rows.append([btn("⭐ " + t(lang, "method.stars", stars=stars_price), f"{prefix}:s")])
     rows.append(back_row(lang, back))
@@ -784,6 +785,7 @@ def screen_traffic_types(lang: str) -> View:
 def store_methods(lang: str, prefix: str, amount: int, back: str) -> dict:
     return kb([btn("💳 " + t(lang, "method.yookassa", rub=amount), f"{prefix}:y")],
               [btn("₿ " + t(lang, "method.cryptobot", rub=amount), f"{prefix}:c")],
+              [btn("🚀 " + t(lang, "method.xrocket", rub=amount), f"{prefix}:x")],
               back_row(lang, back))
 
 
@@ -1336,7 +1338,7 @@ def _dispatch(ctx: Ctx, head: str, parts: list[str]):
             draft["gb"] = int(parts[1])
             return screen_store_confirm(ctx, draft, f"sr:{draft.get('rotation', 'static')}")
         return screen_store(lang)
-    if head == "sm" and len(parts) == 2 and parts[1] in ("y", "c"):
+    if head == "sm" and len(parts) == 2 and parts[1] in ("y", "c", "x"):
         draft = state(user).get("draft") or {}
         if not draft.get("product"):
             return screen_store(lang)

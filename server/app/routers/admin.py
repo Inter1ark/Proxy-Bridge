@@ -28,7 +28,7 @@ from ..routers.checkout import is_valid_email
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 STATUSES = ("paid", "canceled", "pending")
-METHODS = ("yookassa", "cryptobot")
+METHODS = ("yookassa", "cryptobot", "xrocket")
 LICENSE_STATES = ("active", "revoked", "expired")
 
 

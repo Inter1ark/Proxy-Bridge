@@ -26,7 +26,7 @@ from . import tgbot
 from .routers import admin, checkout, license, stars, store, tools, webhook
 from .store import service as store_service
 from .models import Order
-from .orders import backfill_provider_details, check_order_with_provider  # noqa: F401
+from .orders import CRYPTO_METHODS, backfill_provider_details, check_order_with_provider  # noqa: F401
 
 logger = logging.getLogger("proxybridge")
 
@@ -60,7 +60,7 @@ def pending_order_poller(stop: threading.Event) -> None:
                            .all())
                 late_cutoff = datetime.utcnow() - timedelta(hours=LATE_CRYPTO_HOURS)
                 pending += (session.query(Order)
-                            .filter(Order.method == "cryptobot",
+                            .filter(Order.method.in_(CRYPTO_METHODS),
                                     Order.status == "canceled",
                                     Order.fail_reason == "expired",
                                     Order.provider_payment_id.isnot(None),

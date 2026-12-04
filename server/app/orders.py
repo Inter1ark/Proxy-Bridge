@@ -17,7 +17,10 @@ from .keys import generate_key, normalize_key
 from .models import License, Order, iso_z, to_db, utcnow
 from . import plans
 from .plans import get_plan
-from .providers import cryptopay, yookassa
+from .providers import cryptopay, xrocket, yookassa
+
+# Crypto invoices (CryptoBot, xRocket): polled, and a payment started in time may confirm after the expiry.
+CRYPTO_METHODS = ("cryptobot", "xrocket")
 from . import notify
 
 logger = logging.getLogger(__name__)
@@ -286,7 +289,7 @@ def apply_yookassa_payment(db: Session, order: Order, payment: dict) -> bool:
 def is_late_crypto(order) -> bool:
     """A CryptoBot order canceled because its invoice expired. CryptoBot still accepts a payment
     that was started before the expiry and later reports the invoice as paid."""
-    return order.method == "cryptobot" and order.status == "canceled" and order.fail_reason == "expired"
+    return order.method in CRYPTO_METHODS and order.status == "canceled" and order.fail_reason == "expired"
 
 
 def check_order_with_provider(db: Session, order: Order, any_status: bool = False) -> Order:
@@ -311,8 +314,9 @@ def check_order_with_provider(db: Session, order: Order, any_status: bool = Fals
                 if not payment.get("id") or payment.get("id") == order.provider_payment_id:
                     _record_yookassa_details(order, payment)
                 db.commit()
-        elif order.method == "cryptobot":
-            invoice = cryptopay.get_invoice(order.provider_payment_id)
+        elif order.method in CRYPTO_METHODS:
+            crypto = xrocket if order.method == "xrocket" else cryptopay
+            invoice = crypto.get_invoice(order.provider_payment_id)
             if invoice is None:
                 return order
             _record_cryptobot_details(order, invoice)
@@ -322,7 +326,7 @@ def check_order_with_provider(db: Session, order: Order, any_status: bool = Fals
             elif may_change_status and inv_status == "expired":
                 mark_order_canceled(db, order)
             db.commit()
-    except (yookassa.YooKassaError, cryptopay.CryptoPayError) as exc:
+    except (yookassa.YooKassaError, cryptopay.CryptoPayError, xrocket.XRocketError) as exc:
         db.rollback()
         logger.error("Provider check failed for order %s: %s", order.token, exc)
     return order

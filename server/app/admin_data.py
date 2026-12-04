@@ -44,7 +44,7 @@ PAY_TYPE_TEXT = {
 }
 
 STATUS_TEXT = {"paid": "Оплачен", "canceled": "Не оплачен", "pending": "Ожидает оплаты"}
-METHOD_TEXT = {"yookassa": "ЮKassa", "cryptobot": "CryptoBot", "stars": "Telegram Stars"}
+METHOD_TEXT = {"yookassa": "ЮKassa", "cryptobot": "CryptoBot", "xrocket": "xRocket", "stars": "Telegram Stars"}
 PERIODS = ("today", "7d", "30d", "all")
 
 

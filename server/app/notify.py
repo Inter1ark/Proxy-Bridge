@@ -33,7 +33,7 @@ def notify_paid_order(order, key: str) -> None:
     price = f"{order.amount_rub} ₽" if getattr(order, "amount_rub", None) is not None else (f"{plan.price_rub} ₽" if plan else "")
     if getattr(order, "amount_stars", None):
         price = f"{order.amount_stars} ⭐"
-    method = {"yookassa": "ЮKassa", "cryptobot": "CryptoBot", "stars": "Telegram Stars"}.get(order.method, order.method)
+    method = {"yookassa": "ЮKassa", "cryptobot": "CryptoBot", "xrocket": "xRocket", "stars": "Telegram Stars"}.get(order.method, order.method)
     head = "🟩 ProxyBridge: продление ключа" if getattr(order, "renew_key", None) else "🟦 ProxyBridge: новая оплата"
     added = getattr(order, "add_devices", None)
     devices = getattr(order, "devices", None)

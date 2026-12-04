@@ -32,7 +32,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..keys import normalize_key
 from ..models import License, StoreOrder, StoreProxy, from_db, iso_z, to_db, utcnow
-from ..providers import cryptopay, yookassa
+from ..providers import cryptopay, xrocket, yookassa
 from . import pricing
 
 try:
@@ -45,7 +45,7 @@ logger = logging.getLogger("proxybridge.store")
 
 PRODUCTS = ("dc", "isp", "dc_renew", "traffic", "topup")
 DEDICATED_KINDS = ("dc", "isp")
-METHODS = ("yookassa", "cryptobot")
+METHODS = ("yookassa", "cryptobot", "xrocket")
 ROTATIONS = ("static", "interval", "request")
 TTL_MAX = 1440
 PAYMENT_MAX_AGE = timedelta(days=2)
@@ -445,10 +445,11 @@ def create_order(db: Session, lic: License, product: str, params: dict, method: 
             payment = yookassa.create_payment(amount, description, token, return_to or return_url(token, web))
             provider_id, pay_url = payment["id"], payment["confirmation_url"]
         else:
-            invoice = cryptopay.create_invoice(amount, description, "store:" + token,
-                                               paid_btn_url=return_to or return_url(token, web))
+            crypto = xrocket if method == "xrocket" else cryptopay
+            invoice = crypto.create_invoice(amount, description, "store:" + token,
+                                            paid_btn_url=return_to or return_url(token, web))
             provider_id, pay_url = invoice["invoice_id"], invoice["pay_url"]
-    except (yookassa.YooKassaError, cryptopay.CryptoPayError) as exc:
+    except (yookassa.YooKassaError, cryptopay.CryptoPayError, xrocket.XRocketError) as exc:
         logger.error("store checkout provider error (%s): %s", method, exc)
         raise ApiError(400, "provider_error")
 
@@ -471,7 +472,7 @@ def _amount_ok(amount: dict, order: StoreOrder) -> bool:
 
 
 def _late_crypto(order: StoreOrder) -> bool:
-    """Canceled because the CryptoBot invoice expired: a payment started in time may still confirm."""
+    """Canceled because the crypto invoice (CryptoBot, xRocket) expired: a payment started in time may still confirm."""
     return order.method != "yookassa" and order.status == "canceled" and order.fail_reason == "expired"
 
 
@@ -513,7 +514,8 @@ def check_payment(db: Session, order: StoreOrder) -> StoreOrder:
                 order.fail_reason = str(payment.get("cancellation_reason") or "")[:64] or None
             db.commit()
         else:
-            invoice = cryptopay.get_invoice(order.provider_payment_id)
+            crypto = xrocket if order.method == "xrocket" else cryptopay
+            invoice = crypto.get_invoice(order.provider_payment_id)
             order.checked_at = to_db(utcnow())
             if invoice is None:
                 db.commit()
@@ -528,7 +530,7 @@ def check_payment(db: Session, order: StoreOrder) -> StoreOrder:
                 order.status = "canceled"
                 order.fail_reason = "expired"
             db.commit()
-    except (yookassa.YooKassaError, cryptopay.CryptoPayError, ValueError) as exc:
+    except (yookassa.YooKassaError, cryptopay.CryptoPayError, xrocket.XRocketError, ValueError) as exc:
         db.rollback()
         logger.warning("store payment check %s failed: %s", order.id, exc)
     return order

@@ -17,13 +17,13 @@ from ..models import Order, iso_z
 from .. import plans as pricing
 from ..orders import add_devices_quote, addable_license, check_order_with_provider, order_to_dict, renewable_license
 from ..plans import get_public_plan, plans_list
-from ..providers import cryptopay, yookassa
+from ..providers import cryptopay, xrocket, yookassa
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["checkout"])
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-METHODS = ("yookassa", "cryptobot", "stars")
+METHODS = ("yookassa", "cryptobot", "xrocket", "stars")
 
 
 class CheckoutRequest(BaseModel):
@@ -79,9 +79,10 @@ def _create_payment(method: str, amount_rub: int, description: str, token: str) 
         if method == "yookassa":
             payment = yookassa.create_payment(amount_rub, description, token, settings.return_url(token))
             return payment["id"], payment["confirmation_url"]
-        invoice = cryptopay.create_invoice(amount_rub, description, token, paid_btn_url=settings.return_url(token))
+        crypto = xrocket if method == "xrocket" else cryptopay
+        invoice = crypto.create_invoice(amount_rub, description, token, paid_btn_url=settings.return_url(token))
         return invoice["invoice_id"], invoice["pay_url"]
-    except (yookassa.YooKassaError, cryptopay.CryptoPayError) as exc:
+    except (yookassa.YooKassaError, cryptopay.CryptoPayError, xrocket.XRocketError) as exc:
         logger.error("Checkout provider error (%s): %s", method, exc)
         raise ApiError(400, "provider_error")
 

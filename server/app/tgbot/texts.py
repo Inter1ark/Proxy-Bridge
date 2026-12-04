@@ -104,7 +104,8 @@ RU = {
         "<b>{title}</b>\nУстройств: {devices}\n\n<b>К оплате: {rub} ₽</b>\n\nВыбери способ оплаты:"
     ),
     "method.yookassa": "Карта, СБП: {rub} ₽",
-    "method.cryptobot": "Криптовалюта: {rub} ₽",
+    "method.cryptobot": "Криптовалюта, CryptoBot: {rub} ₽",
+    "method.xrocket": "Криптовалюта, xRocket: {rub} ₽",
     "method.stars": "Telegram Stars: {stars} ⭐",
     "email.ask": (
         "Куда ещё отправить ключ, кроме этого чата? Напиши email, чтобы получить копию на почту, "
@@ -419,7 +420,8 @@ EN = {
     "devices.n2": "2 devices (included): {price} RUB",
     "method.title": "<b>{title}</b>\nDevices: {devices}\n\n<b>Total: {rub} RUB</b>\n\nPick a payment method:",
     "method.yookassa": "Card (RU), SBP: {rub} RUB",
-    "method.cryptobot": "Crypto: {rub} RUB",
+    "method.cryptobot": "Crypto via CryptoBot: {rub} RUB",
+    "method.xrocket": "Crypto via xRocket: {rub} RUB",
     "method.stars": "Telegram Stars: {stars} ⭐",
     "email.ask": "Where else should the key go, besides this chat? Send an email for a copy, or press No email.",
     "email.use": "To {email}",
