@@ -27,8 +27,11 @@ workflows:
           go vet ./...
           go test ./...
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o dist/pbcore-darwin-arm64 .
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o dist/pbcore-darwin-amd64 .
+          # The commit hash is part of the core version so the installed system helper is
+          # replaced on every rebuild, not only when the version number changes.
+          PBVER="${VERSION}+$(printf %s "${CM_COMMIT:-local}" | cut -c1-7)"
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.version=${PBVER}" -o dist/pbcore-darwin-arm64 .
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${PBVER}" -o dist/pbcore-darwin-amd64 .
 
       - name: Build, sign and package
         script: |
