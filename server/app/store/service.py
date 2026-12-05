@@ -56,6 +56,8 @@ DEDICATED_GIVE_UP = timedelta(minutes=30)
 VENDOR_COOLDOWN_SEC = 3600
 _cooldown: dict[tuple[str, str], float] = {}   # (kind, country) -> until: the vendor canceled a purchase there, do not sell it for a while
 _used_product: dict[int, str] = {}              # order id -> vendor product id bought (to pick another one on a retry)
+_bad_products: dict[str, float] = {}            # vendor product id -> until: the vendor canceled it, skip it for a day
+BAD_PRODUCT_SEC = 24 * 3600
 
 
 def _vendor_item(kind: str, code: str, days: int, exclude: tuple[str, ...] = ()) -> dict | None:
@@ -68,12 +70,17 @@ def _vendor_item(kind: str, code: str, days: int, exclude: tuple[str, ...] = ())
         prods = dedicated._products("residential_static" if kind == "isp" else "datacenter")  # noqa: SLF001
     except Exception:  # noqa: BLE001
         prods = None
+    now = time.time()
+    skip = set(exclude) | {pid for pid, until in _bad_products.items() if until > now}
     if prods:
         cands = [x for x in prods if str(x.get("location_country_code") or "").upper() == code and _int(x.get("days"), 0) == days
-                 and x.get("stock_status") == "in_stock" and x.get("id") not in exclude]
+                 and x.get("stock_status") == "in_stock" and x.get("id") not in skip]
         if cands:
-            return min(cands, key=dedicated.product_price)
-        if exclude:
+            # many providers share one price (US: 28 ISPs at $5.39): spread purchases instead of always hitting the first one
+            best = min(dedicated.product_price(x) for x in cands)
+            tier = [x for x in cands if dedicated.product_price(x) <= best + 0.01]
+            return secrets.choice(tier)
+        if exclude or skip:
             return None
     item = dedicated.isp_product(code, days) if kind == "isp" else dedicated.dc_product(code, days)
     return None if item and item.get("id") in exclude else item
@@ -802,6 +809,8 @@ def advance_working(db: Session, order: StoreOrder) -> None:
             params = json.loads(order.params or "{}")
             days = pricing.isp_days(_int(params.get("months"), 1)) if p.kind == "isp" else settings.STORE_DC_DAYS
             used = _used_product.pop(order.id, None)
+            if used:
+                _bad_products[used] = time.time() + BAD_PRODUCT_SEC
             retried = (order.fulfill_error or "").startswith("retry")
             alt = None
             if not retried and used:
