@@ -53,6 +53,30 @@ LATE_CRYPTO_AGE = timedelta(hours=6)  # expired crypto orders are watched this l
 PROBE_URL = "http://ip-api.com/json/?fields=status,countryCode"
 PROBE_GIVE_UP = timedelta(minutes=3)
 DEDICATED_GIVE_UP = timedelta(minutes=30)
+VENDOR_COOLDOWN_SEC = 3600
+_cooldown: dict[tuple[str, str], float] = {}   # (kind, country) -> until: the vendor canceled a purchase there, do not sell it for a while
+_used_product: dict[int, str] = {}              # order id -> vendor product id bought (to pick another one on a retry)
+
+
+def _vendor_item(kind: str, code: str, days: int, exclude: tuple[str, ...] = ()) -> dict | None:
+    """In-stock vendor product for the country/term, cheapest first, skipping products that just failed.
+    Returns None while the (kind, country) is in cooldown after a vendor cancellation."""
+    if _cooldown.get((kind, code), 0) > time.time():
+        return None
+    prods = None
+    try:
+        prods = dedicated._products("residential_static" if kind == "isp" else "datacenter")  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        prods = None
+    if prods:
+        cands = [x for x in prods if str(x.get("location_country_code") or "").upper() == code and _int(x.get("days"), 0) == days
+                 and x.get("stock_status") == "in_stock" and x.get("id") not in exclude]
+        if cands:
+            return min(cands, key=dedicated.product_price)
+        if exclude:
+            return None
+    item = dedicated.isp_product(code, days) if kind == "isp" else dedicated.dc_product(code, days)
+    return None if item and item.get("id") in exclude else item
 SYNC_EVERY_SEC = 600
 
 _HWID_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -210,7 +234,7 @@ def validate(db: Session, lic: License, product: str, params: dict) -> tuple[dic
     if product == "dc":
         code = str(params.get("country") or "").upper()
         try:
-            item = dedicated.dc_product(code, days)
+            item = _vendor_item("dc", code, days)
         except dedicated.DedicatedError:
             raise ApiError(502, "vendor_error")
         if item is None:
@@ -223,7 +247,7 @@ def validate(db: Session, lic: License, product: str, params: dict) -> tuple[dic
         if months not in pricing.isp_months():
             raise ApiError(400, "bad_months")
         try:
-            item = dedicated.isp_product(code, pricing.isp_days(months))
+            item = _vendor_item("isp", code, pricing.isp_days(months))
         except dedicated.DedicatedError:
             raise ApiError(502, "vendor_error")
         if item is None:
@@ -630,11 +654,9 @@ def fulfill(db: Session, order: StoreOrder) -> None:
 
 def _fulfill_dc(db: Session, order: StoreOrder, params: dict, kind: str = "dc") -> None:
     code = params["country"]
+    days = pricing.isp_days(_int(params.get("months"), 1)) if kind == "isp" else settings.STORE_DC_DAYS
     try:
-        if kind == "isp":
-            item = dedicated.isp_product(code, pricing.isp_days(_int(params.get("months"), 1)))
-        else:
-            item = dedicated.dc_product(code, settings.STORE_DC_DAYS)
+        item = _vendor_item(kind, code, days)
     except dedicated.DedicatedError as exc:
         return _fail(db, order, f"catalog: {exc}", refund=True)
     if item is None:
@@ -660,6 +682,7 @@ def _fulfill_dc(db: Session, order: StoreOrder, params: dict, kind: str = "dc") 
         return _fail(db, order, f"purchase rejected: {exc}", refund=True)
     p.vendor_id = vendor_order
     order.vendor_order_id = vendor_order
+    _used_product[order.id] = str(item["id"])
     db.commit()
     # Stays "working": the worker polls the vendor until the proxy is ready.
 
@@ -776,8 +799,39 @@ def advance_working(db: Session, order: StoreOrder) -> None:
             db.commit()
             return _done(db, order, p)
         if st == "canceled":
+            params = json.loads(order.params or "{}")
+            days = pricing.isp_days(_int(params.get("months"), 1)) if p.kind == "isp" else settings.STORE_DC_DAYS
+            used = _used_product.pop(order.id, None)
+            retried = (order.fulfill_error or "").startswith("retry")
+            alt = None
+            if not retried and used:
+                try:
+                    alt = _vendor_item(p.kind, p.country_code, days, exclude=(used,))
+                except dedicated.DedicatedError:
+                    alt = None
+            if alt is not None and dedicated.balance(acc) >= dedicated.product_price(alt):
+                try:
+                    new_order = dedicated.buy(acc, alt["id"])
+                except dedicated.DedicatedError as exc:
+                    if exc.sent:
+                        p.status = "failed"
+                        db.commit()
+                        return _manual(db, order, f"retry outcome unknown: {exc}")
+                    alt = None
+                else:
+                    p.vendor_id = new_order
+                    order.vendor_order_id = new_order
+                    order.fulfill_error = f"retry: vendor canceled {used}, bought {alt['id']}"[:256]
+                    _used_product[order.id] = str(alt["id"])
+                    db.commit()
+                    logger.warning("store order %s: vendor canceled %s, retrying with %s", order.id, used, alt["id"])
+                    notify.send_admin(f"🟨 Магазин прокси: поставщик отменил покупку, пробую другой товар" + chr(10) + f"Товар: {_product_title(order)}" + chr(10) + f"Заказ: S{order.id}")
+                    return
+            _cooldown[(p.kind, p.country_code)] = time.time() + VENDOR_COOLDOWN_SEC
             p.status = "failed"
             db.commit()
+            notify.send_admin(f"⛔ Магазин прокси: {p.kind.upper()} {p.country_code} снят с продажи на {VENDOR_COOLDOWN_SEC // 60} мин, "
+                              f"поставщик отменяет покупки (товар {used or '?'}). Проверьте наличие у поставщика.")
             return _fail(db, order, "vendor canceled the purchase", refund=True)
         if st == "needs_investigation" or age > DEDICATED_GIVE_UP:
             return _manual(db, order, f"vendor status {st or 'not found'} after {int(age.total_seconds())} s")
