@@ -372,16 +372,25 @@ def _balances_parallel(accs: list) -> dict[str, float]:
         return {fp: bal for fp, bal in pool.map(one, accs) if bal is not None}
 
 
+_dedicated_unreachable = {"flag": False}
+
+
 def pick_dedicated_account(cost_usd: float, prefer_fp: str | None = None) -> dedicated.Account | None:
+    """First account whose balance covers the cost. Sets _dedicated_unreachable when the vendor API
+    answered for none of the accounts: that is an outage (egress proxies, vendor), not a lack of money."""
     accs = dedicated.accounts()
     if prefer_fp:
         accs = [a for a in accs if a.fp == prefer_fp]
+    failed = 0
     for acc in accs:
         try:
             if dedicated.balance(acc) >= cost_usd:
+                _dedicated_unreachable["flag"] = False
                 return acc
         except dedicated.DedicatedError as exc:
+            failed += 1
             logger.warning("dedicated balance %s failed: %s", acc.fp, exc)
+    _dedicated_unreachable["flag"] = bool(accs) and failed == len(accs)
     return None
 
 
@@ -391,6 +400,12 @@ def ensure_capacity(db: Session, lic: License, product: str, params: dict, cost_
         if product == "dc_renew":
             prefer = _own_proxy(db, lic, params["proxy_id"]).account
         ok = pick_dedicated_account(cost_usd, prefer) is not None
+        if not ok and _dedicated_unreachable["flag"]:
+            _notify_once("vendor_down:dedicated",
+                         f"⚠️ Магазин прокси: API поставщика выделенных прокси не отвечает ни по одному аккаунту (исходящие прокси "
+                         f"DEDICATED_HTTP_PROXY или сам сервис), заказ отклонён ({_product_title_raw(product, params)}, "
+                         f"${cost_usd:.2f}). Это не нехватка денег.", every_sec=3600)
+            raise ApiError(409, "out_of_stock")
     elif product == "topup":
         p = _own_proxy(db, lic, params["proxy_id"])
         ok = pick_traffic_account(db, p.ptype, params["gb"], p.account) is not None
