@@ -4,12 +4,16 @@ import logging
 import re
 import secrets
 
-from fastapi import APIRouter, Depends
+import time
+from collections import deque
+
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import stars
+from ..admin_auth import client_ip
 from ..config import settings
 from ..db import get_db
 from ..errors import ApiError
@@ -42,8 +46,37 @@ def _mask_email(email: str | None) -> str:
     return (name[:2] + "***" if len(name) > 2 else name[:1] + "***") + "@" + domain
 
 
+# reserved and placeholder domains: scripts and agents that poke the checkout use these (06.12.2026: five invoices
+# from one AWS address with user@example.com), a real buyer never does
+FAKE_DOMAINS = {"example.com", "example.net", "example.org", "example.ru", "test.com", "test.ru", "localhost", "invalid", "email.com", "mail.com.invalid"}
+
+
 def is_valid_email(value: str) -> bool:
-    return bool(value) and len(value) <= 254 and EMAIL_RE.match(value) is not None
+    if not value or len(value) > 254 or EMAIL_RE.match(value) is None:
+        return False
+    return value.rsplit("@", 1)[-1].lower() not in FAKE_DOMAINS
+
+
+# checkout rate limit per client address: an invoice at the provider costs nothing but it is still spam
+CHECKOUT_WINDOW = 15 * 60
+_recent: dict[str, deque] = {}
+
+
+def _throttle(request: Request | None) -> None:
+    if request is None:
+        return
+    ip = client_ip(request) or "?"
+    now = time.time()
+    q = _recent.setdefault(ip, deque())
+    while q and q[0] < now - CHECKOUT_WINDOW:
+        q.popleft()
+    if len(q) >= settings.CHECKOUT_RATE_LIMIT:
+        logger.warning("checkout throttled for %s", ip)
+        raise ApiError(429, "too_many_orders")
+    q.append(now)
+    if len(_recent) > 5000:  # keep the map small
+        for k in [k for k, v in _recent.items() if not v or v[-1] < now - CHECKOUT_WINDOW]:
+            _recent.pop(k, None)
 
 
 @router.get("/plans")
@@ -116,7 +149,8 @@ def _checkout_add_devices(req: CheckoutRequest, db: Session) -> dict:
 
 
 @router.post("/checkout")
-def checkout(req: CheckoutRequest, db: Session = Depends(get_db)):
+def checkout(req: CheckoutRequest, request: Request = None, db: Session = Depends(get_db)):
+    _throttle(request)
     if req.add_devices:
         return _checkout_add_devices(req, db)
     plan = get_public_plan(req.plan_id)

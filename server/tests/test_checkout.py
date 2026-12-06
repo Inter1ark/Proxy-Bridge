@@ -14,7 +14,7 @@ def test_plans_list(client):
 
 
 def test_checkout_yookassa_creates_order(client, mock_yookassa):
-    r = client.post("/api/checkout", json={"plan_id": "month", "email": "User@Example.com", "method": "yookassa"})
+    r = client.post("/api/checkout", json={"plan_id": "month", "email": "User@Gmail.com", "method": "yookassa"})
     assert r.status_code == 200, r.text
     data = r.json()
     assert len(data["order_token"]) == 32
@@ -26,7 +26,7 @@ def test_checkout_yookassa_creates_order(client, mock_yookassa):
 
     r = client.get(f"/api/order/{data['order_token']}")
     assert r.status_code == 200
-    assert r.json() == {"status": "pending", "plan_id": "month", "email": "user@example.com",
+    assert r.json() == {"status": "pending", "plan_id": "month", "email": "user@gmail.com",
                         "key": None, "method": "yookassa"}
 
 

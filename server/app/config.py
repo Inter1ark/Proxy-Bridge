@@ -110,6 +110,7 @@ class Settings:
         self.STORE_USD_RUB_FALLBACK: float = float(env.get("STORE_USD_RUB_FALLBACK", "0") or 0)
         # Telegram warning when a vendor account balance drops below this, USD.
         self.STORE_LOW_BALANCE_USD: float = float(env.get("STORE_LOW_BALANCE_USD", "10") or 10)
+        self.CHECKOUT_RATE_LIMIT: int = int(env.get("CHECKOUT_RATE_LIMIT", "5") or 5)  # checkouts per IP per 15 minutes
 
     @staticmethod
     def _split(value: str) -> list[str]:

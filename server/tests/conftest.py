@@ -38,6 +38,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "CRYPTOPAY_API_TOKEN", "token")
     monkeypatch.setattr(settings, "XROCKET_API_TOKEN", "jwt")
     monkeypatch.setattr(settings, "XROCKET_WEBHOOK_SECRET", "")
+    monkeypatch.setattr(settings, "CHECKOUT_RATE_LIMIT", 1000)
     app_db.configure("sqlite:///" + (tmp_path / "test.db").as_posix())
     app = create_app()
     with TestClient(app) as c:
