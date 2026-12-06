@@ -443,6 +443,7 @@ def ensure_capacity(db: Session, lic: License, product: str, params: dict, cost_
     else:
         ok = pick_traffic_account(db, params["type"], params["gb"]) is not None
     if not ok:
+        logger.warning("store: order refused, no vendor capacity: %s %s cost $%.2f key=%s", product, json.dumps(params, ensure_ascii=False), cost_usd, (lic.key or "")[:10])
         _notify_once("capacity:" + product + str(params.get("type", "")),
                      f"⚠️ Магазин прокси: ни на одном аккаунте не хватает денег, заказ отклонён "
                      f"({_product_title_raw(product, params)}, ${cost_usd:.2f}).", every_sec=12 * 3600)
@@ -928,6 +929,7 @@ def _notify_once(key: str, text: str, every_sec: int = 6 * 3600) -> None:
     if now - _last.get("n:" + key, 0) < every_sec:
         return
     _last["n:" + key] = now
+    logger.info("admin notify: %s", text.replace(chr(10), " | "))
     notify.send_admin(text)
 
 

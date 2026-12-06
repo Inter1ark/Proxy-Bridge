@@ -121,7 +121,13 @@ def provider_event(req: ProviderEventRequest, db: Session = Depends(get_db)):
 @router.post("/order")
 def create_order(req: OrderRequest, db: Session = Depends(get_db)):
     lic = service.auth(db, req.key, req.hwid, req.cabinet)
-    order = service.create_order(db, lic, req.product, req.params, req.method)
+    try:
+        order = service.create_order(db, lic, req.product, req.params, req.method)
+    except ApiError as exc:
+        # a refused order (no vendor capacity, sold out, bad params) stays visible in the admin's purchase attempts
+        db.rollback()
+        log_quote(db, lic, req.product, req.params or {}, None, f"order:{exc.code}", source="order")
+        raise
     return {"ok": True, "token": order.token, "pay_url": order.pay_url, "amount_rub": order.amount_rub}
 
 
