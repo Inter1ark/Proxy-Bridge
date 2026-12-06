@@ -114,7 +114,7 @@ public sealed class StoreProxyRow : ViewModelBase
     }
 }
 
-/// <summary>One term button of the static residential IP.</summary>
+/// <summary>One term button of a dedicated proxy (static residential or datacenter).</summary>
 public sealed class StoreIspTermChoice : ViewModelBase
 {
     private bool _isSelected;
@@ -145,10 +145,11 @@ public sealed class StoreViewModel : ViewModelBase
     private StoreCatalog? _catalog;
     private bool _isLoading;
     private bool _loaded;
-    private string _mode = "dc";             // dc | isp | traffic | renew | topup
+    private string _mode = "isp";            // isp | dc | traffic | renew | topup; static residential first (owner, 06.12)
     private StoreCountry? _ispCountry;
     private int _ispMonths = 1;
-    private string _returnMode = "dc";
+    private int _dcMonths = 1;
+    private string _returnMode = "isp";
     private StoreProxyRow? _target;
 
     private StoreCountry? _dcCountry;
@@ -180,6 +181,7 @@ public sealed class StoreViewModel : ViewModelBase
         ShowTrafficCommand = new RelayCommand(() => Mode = "traffic");
         ShowIspCommand = new RelayCommand(() => Mode = "isp");
         SetIspTermCommand = new RelayCommand<StoreIspTermChoice>(t => { if (t != null) IspMonths = t.Term.Months; });
+        SetDcTermCommand = new RelayCommand<StoreIspTermChoice>(t => { if (t != null) DcMonths = t.Term.Months; });
         SetTypeCommand = new RelayCommand<string>(t => { if (t != null) Type = t; });
         SetRotationCommand = new RelayCommand<string>(r => { if (r != null) Rotation = r; });
         SetMethodCommand = new RelayCommand<string>(m => { if (m != null) Method = m; });
@@ -207,6 +209,7 @@ public sealed class StoreViewModel : ViewModelBase
     public ICommand ShowTrafficCommand { get; }
     public ICommand ShowIspCommand { get; }
     public ICommand SetIspTermCommand { get; }
+    public ICommand SetDcTermCommand { get; }
     public ICommand SetTypeCommand { get; }
     public ICommand SetRotationCommand { get; }
     public ICommand SetMethodCommand { get; }
@@ -264,8 +267,8 @@ public sealed class StoreViewModel : ViewModelBase
             _catalog = await _api.GetCatalogAsync();
             FillCountries();
             IsLoaded = true;
-            if (!HasDc && HasIsp) Mode = "isp";
-            else if (!HasDc && HasTraffic) Mode = "traffic";
+            if (_mode == "isp" && !HasIsp) Mode = HasDc ? "dc" : "traffic";
+            else if (_mode == "dc" && !HasDc) Mode = HasIsp ? "isp" : "traffic";
             if (!HasDc && !HasTraffic && !HasIsp) Status.Set("store.err.empty", StatusKind.Warning);
         }
         catch (StoreException ex)
@@ -287,25 +290,41 @@ public sealed class StoreViewModel : ViewModelBase
     public ObservableCollection<StoreCountry> TrafficCountries { get; } = new();
     public ObservableCollection<StoreCountry> IspCountries { get; } = new();
     public ObservableCollection<StoreIspTermChoice> IspTerms { get; } = new();
+    public ObservableCollection<StoreIspTermChoice> DcTerms { get; } = new();
     public ObservableCollection<StoreGeoChoice> States { get; } = new();
     public ObservableCollection<StoreGeoChoice> Cities { get; } = new();
 
     private void FillCountries()
     {
         if (_catalog == null) return;
-        var dcCode = _dcCountry?.Code;
         var trCode = _country?.Code;
-        Reset(DcCountries, _catalog.DcCountries.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase));
         Reset(TrafficCountries, _catalog.TrafficCountries.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase));
-        _dcCountry = DcCountries.FirstOrDefault(c => c.Code == (dcCode ?? "DE")) ?? DcCountries.FirstOrDefault();
         _country = TrafficCountries.FirstOrDefault(c => c.Code == (trCode ?? "DE")) ?? TrafficCountries.FirstOrDefault();
-        OnPropertyChanged(nameof(DcCountry));
         OnPropertyChanged(nameof(Country));
         if (trCode == null && _country != null) _ = LoadStatesAsync();
         OnPropertyChanged(nameof(MinGb));
         OnPropertyChanged(nameof(MaxGb));
         RaiseTypePrices();
         FillIsp();
+        FillDc();
+    }
+
+    /// <summary>Term buttons of the datacenter proxy and the countries in stock for the chosen term.</summary>
+    private void FillDc()
+    {
+        if (_catalog == null) return;
+        if (DcTerms.Count != _catalog.DcTerms.Count)
+            Reset(DcTerms, _catalog.DcTerms.Select(t => new StoreIspTermChoice { Term = t }));
+        if (!_catalog.DcTerms.Any(t => t.Months == _dcMonths) && _catalog.DcTerms.Count > 0)
+            _dcMonths = _catalog.DcTerms[0].Months;
+        foreach (var t in DcTerms) { t.IsSelected = t.Term.Months == _dcMonths; t.RefreshTexts(); }
+        var term = _catalog.DcTerms.FirstOrDefault(t => t.Months == _dcMonths);
+        var code = _dcCountry?.Code;
+        Reset(DcCountries, _catalog.DcCountries.Where(c => term != null && term.Countries.Contains(c.Code))
+            .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase));
+        _dcCountry = DcCountries.FirstOrDefault(c => c.Code == (code ?? "DE")) ?? DcCountries.FirstOrDefault(c => c.Code == "DE")
+                     ?? DcCountries.FirstOrDefault();
+        OnPropertyChanged(nameof(DcCountry));
     }
 
     /// <summary>Term buttons and the countries in stock for the chosen term.</summary>
@@ -402,7 +421,6 @@ public sealed class StoreViewModel : ViewModelBase
     public bool IsDcMode => _mode == "dc";
     public bool IsTrafficMode => _mode == "traffic";
     public bool IsIspMode => _mode == "isp";
-    private bool TargetIsIsp => _target?.Info.Kind == "isp";
     public bool IsRenewMode => _mode == "renew";
     public bool IsTopupMode => _mode == "topup";
     public bool IsTargetMode => _mode is "renew" or "topup";
@@ -426,11 +444,23 @@ public sealed class StoreViewModel : ViewModelBase
     public StoreCountry? DcCountry
     {
         get => _dcCountry;
-        set { if (SetProperty(ref _dcCountry, value)) RaisePrice(); }
+        set { if (value != null && SetProperty(ref _dcCountry, value)) RaisePrice(); }
     }
 
-    public string DcPriceText => _catalog == null ? "" : I18n.T("store.dc.price", _catalog.DcPriceRub, _catalog.DcDays);
-    public int DcDays => _catalog?.DcDays ?? 30;
+    public int DcMonths
+    {
+        get => _dcMonths;
+        set
+        {
+            if (_dcMonths == value) return;
+            _dcMonths = value;
+            FillDc();
+            OnPropertyChanged();
+            RaisePrice();
+        }
+    }
+
+    public string DcPriceText => _catalog == null ? "" : I18n.T("store.isp.per_month", _catalog.DcPriceRubMonth);
 
     // ------------------------------------------------------------------
     // Traffic: geo
@@ -566,7 +596,6 @@ public sealed class StoreViewModel : ViewModelBase
         OnPropertyChanged(nameof(ResidentialPrice));
         OnPropertyChanged(nameof(DatacenterPrice));
         OnPropertyChanged(nameof(DcPriceText));
-        OnPropertyChanged(nameof(DcDays));
         OnPropertyChanged(nameof(IspPriceText));
     }
 
@@ -674,8 +703,8 @@ public sealed class StoreViewModel : ViewModelBase
     public string PriceNote => _mode switch
     {
         "isp" => I18n.T("store.note.isp", I18n.T("store.isp.months_" + _ispMonths)),
-        "renew" when TargetIsIsp => I18n.T("store.note.isp_renew"),
-        "dc" or "renew" => I18n.T("store.note.dc", DcDays),
+        "dc" => I18n.T("store.note.isp", I18n.T("store.isp.months_" + _dcMonths)),
+        "renew" => I18n.T("store.note.isp_renew"),
         _ when GbValid => I18n.T("store.note.gb", Gb),
         _ => I18n.T("store.err.bad_gb_range", MinGb, MaxGb)
     };
@@ -706,11 +735,10 @@ public sealed class StoreViewModel : ViewModelBase
         {
             case "isp":
                 return _catalog.IspTerms.FirstOrDefault(t => t.Months == _ispMonths)?.PriceRub;
-            case "renew" when TargetIsIsp:
-                return null; // the server knows the term of the proxy: wait for the quote
             case "dc":
+                return _catalog.DcTerms.FirstOrDefault(t => t.Months == _dcMonths)?.PriceRub;
             case "renew":
-                return _catalog.DcPriceRub;
+                return null; // the server knows the term the proxy was bought for: wait for the quote
             case "traffic":
                 return _catalog.GbPriceRub.TryGetValue(_type, out var p) ? (int)Math.Ceiling(p * Gb - 1e-9) : null;
             case "topup":
@@ -774,7 +802,7 @@ public sealed class StoreViewModel : ViewModelBase
         switch (_mode)
         {
             case "dc":
-                return ("dc", new JsonObject { ["country"] = _dcCountry?.Code });
+                return ("dc", new JsonObject { ["country"] = _dcCountry?.Code, ["months"] = _dcMonths });
             case "isp":
                 return ("isp", new JsonObject { ["country"] = _ispCountry?.Code, ["months"] = _ispMonths });
             case "renew":

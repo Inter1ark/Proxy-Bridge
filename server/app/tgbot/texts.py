@@ -193,7 +193,7 @@ RU = {
     # store
     "store.head": "<b>Купить прокси</b>",
     "store.dc.block": (
-        "🖥 <b>Выделенный IPv4</b>: {price} ₽ за {days} дней, трафик без лимита, адрес только твой. "
+        "🖥 <b>Выделенный IPv4</b>: от {price} ₽ в месяц, срок от 1 до 6 месяцев, трафик без лимита, адрес только твой. "
         "Для браузера, парсинга, тестов из другой страны.\nСтран: {n}\n{flags}"
     ),
     "store.isp.block": (
@@ -210,7 +210,8 @@ RU = {
     "store.traffic": "Трафик за ГБ",
     "store.unavailable": "Этот раздел магазина временно недоступен. Попробуй позже или напиши в поддержку.",
     "store.pick.country": "<b>{product}</b>\n\nВыбери страну, всего {n}. Популярные в начале списка:",
-    "store.dc.title": "Выделенный IPv4, {days} дней",
+    "store.dc.title": "Выделенный IPv4",
+    "store.dc.term": "<b>Выделенный IPv4 {flag} {country}</b>\n\nНа какой срок? Чем дольше, тем дешевле месяц.",
     "store.isp.title": "Статичный резидентский IP",
     "store.isp.term": "<b>Резидентский IP {flag} {country}</b>\n\nНа какой срок? Чем дольше, тем дешевле месяц.",
     "store.isp.term.n": "{n} мес.: {rub} ₽ ({month} ₽/мес.)",
@@ -502,7 +503,7 @@ EN = {
 
     "store.head": "<b>Buy proxies</b>",
     "store.dc.block": (
-        "🖥 <b>Dedicated IPv4</b>: {price} RUB for {days} days, unlimited traffic, the address is yours alone. "
+        "🖥 <b>Dedicated IPv4</b>: from {price} RUB a month, 1 to 6 months, unlimited traffic, the address is yours alone. "
         "For browsing, scraping, tests from another country.\nCountries: {n}\n{flags}"
     ),
     "store.isp.block": (
@@ -519,7 +520,8 @@ EN = {
     "store.traffic": "Traffic per GB",
     "store.unavailable": "This part of the store is unavailable right now. Try later or contact support.",
     "store.pick.country": "<b>{product}</b>\n\nPick a country, {n} in all. Popular ones first:",
-    "store.dc.title": "Dedicated IPv4, {days} days",
+    "store.dc.title": "Dedicated IPv4",
+    "store.dc.term": "<b>Dedicated IPv4 {flag} {country}</b>\n\nFor how long? Longer terms make the month cheaper.",
     "store.isp.title": "Static residential IP",
     "store.isp.term": "<b>Residential IP {flag} {country}</b>\n\nFor how long? Longer terms make the month cheaper.",
     "store.isp.term.n": "{n} mo.: {rub} RUB ({month} RUB/mo.)",

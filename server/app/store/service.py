@@ -143,9 +143,7 @@ def catalog() -> dict:
         return out
     if dedicated.accounts():
         try:
-            codes = dedicated.dc_countries(settings.STORE_DC_DAYS)
-            out["dc"] = {"price_rub": pricing.dc_price_rub(), "days": settings.STORE_DC_DAYS,
-                         "countries": [country_info(c) for c in codes]}
+            out["dc"] = dc_catalog()
         except dedicated.DedicatedError as exc:
             logger.warning("catalog: dedicated list failed: %s", exc)
         try:
@@ -168,6 +166,23 @@ def catalog() -> dict:
     return out
 
 
+def dc_catalog() -> dict | None:
+    """Terms with prices and, for each term, the countries in stock. Keeps price_rub/days/countries of the
+    one-month term at the top level: clients before 3.6.18 read only those."""
+    terms, all_codes = [], set()
+    for m in pricing.dc_months():
+        codes = dedicated.dc_countries(pricing.dc_days(m))
+        if codes:
+            terms.append({"months": m, "days": pricing.dc_days(m), "price_rub": pricing.dc_price_rub(m),
+                          "price_rub_month": pricing.dc_month_price_rub(m), "countries": codes})
+            all_codes.update(codes)
+    if not terms:
+        return None
+    first = terms[0]
+    return {"price_rub": first["price_rub"], "days": first["days"], "price_rub_month": pricing.dc_month_price_rub(1),
+            "terms": terms, "countries": [country_info(c) for c in sorted(all_codes)]}
+
+
 def isp_catalog() -> dict | None:
     """Terms with prices and, for each term, the countries in stock."""
     terms, all_codes = [], set()
@@ -185,9 +200,19 @@ def isp_catalog() -> dict | None:
 
 def _isp_months_of(db: Session, p: StoreProxy) -> int:
     """The term a static residential proxy was bought for (its renewals use the same term)."""
-    order = db.scalar(select(StoreOrder).where(StoreOrder.product == "isp", StoreOrder.proxy_id == p.id))
+    return _months_of(db, p)
+
+
+def _months_of(db: Session, p: StoreProxy) -> int:
+    """The term a dedicated proxy (dc or isp) was bought for; proxies bought before terms existed count as one month."""
+    order = db.scalar(select(StoreOrder).where(StoreOrder.product == p.kind, StoreOrder.proxy_id == p.id))
     m = _int(json.loads(order.params or "{}").get("months"), 1) if order else 1
     return m if 1 <= m <= 12 else 1
+
+
+def _term_days(kind: str, params: dict) -> int:
+    months = _int(params.get("months"), 1)
+    return pricing.isp_days(months) if kind == "isp" else pricing.dc_days(months)
 
 
 def states(country_id: int) -> list[dict]:
@@ -236,17 +261,18 @@ def validate(db: Session, lic: License, product: str, params: dict) -> tuple[dic
     params = params or {}
     if product not in PRODUCTS:
         raise ApiError(400, "bad_product")
-    days = settings.STORE_DC_DAYS
-
     if product == "dc":
         code = str(params.get("country") or "").upper()
+        months = _int(params.get("months"), 1)
+        if months not in pricing.dc_months():
+            raise ApiError(400, "bad_months")
         try:
-            item = _vendor_item("dc", code, days)
+            item = _vendor_item("dc", code, pricing.dc_days(months))
         except dedicated.DedicatedError:
             raise ApiError(502, "vendor_error")
         if item is None:
             raise ApiError(409, "unavailable")
-        return {"country": code}, pricing.dc_price_rub(), dedicated.product_price(item)
+        return {"country": code, "months": months}, pricing.dc_price_rub(months), dedicated.product_price(item)
 
     if product == "isp":
         code = str(params.get("country") or "").upper()
@@ -276,12 +302,13 @@ def validate(db: Session, lic: License, product: str, params: dict) -> tuple[dic
                 item = None
             cost = dedicated.product_price(item) if item else 0.0
             return {"proxy_id": p.id}, pricing.isp_price_rub(months), cost
+        months = _months_of(db, p)
         try:
-            item = dedicated.dc_product(p.country_code, days)
+            item = dedicated.dc_product(p.country_code, pricing.dc_days(months))
         except dedicated.DedicatedError:
             item = None
         cost = dedicated.product_price(item) if item else 0.0
-        return {"proxy_id": p.id}, pricing.dc_price_rub(), cost
+        return {"proxy_id": p.id}, pricing.dc_price_rub(months), cost
 
     gb = _int(params.get("gb"), 0)
     if not settings.STORE_MIN_GB <= gb <= settings.STORE_MAX_GB:
@@ -662,7 +689,7 @@ def fulfill(db: Session, order: StoreOrder) -> None:
 
 def _fulfill_dc(db: Session, order: StoreOrder, params: dict, kind: str = "dc") -> None:
     code = params["country"]
-    days = pricing.isp_days(_int(params.get("months"), 1)) if kind == "isp" else settings.STORE_DC_DAYS
+    days = _term_days(kind, params)
     try:
         item = _vendor_item(kind, code, days)
     except dedicated.DedicatedError as exc:
@@ -808,7 +835,7 @@ def advance_working(db: Session, order: StoreOrder) -> None:
             return _done(db, order, p)
         if st == "canceled":
             params = json.loads(order.params or "{}")
-            days = pricing.isp_days(_int(params.get("months"), 1)) if p.kind == "isp" else settings.STORE_DC_DAYS
+            days = _term_days(p.kind, params)
             used = _used_product.pop(order.id, None)
             if used:
                 _bad_products[used] = time.time() + BAD_PRODUCT_SEC
@@ -992,7 +1019,7 @@ def _product_title(order: StoreOrder) -> str:
 
 def _product_title_raw(product: str, params: dict) -> str:
     if product == "dc":
-        return f"выделенный прокси {params.get('country', '')} на {settings.STORE_DC_DAYS} дней"
+        return f"выделенный прокси {params.get('country', '')} на {_int(params.get('months'), 1)} мес."
     if product == "isp":
         return f"статичный резидентский IP {params.get('country', '')} на {params.get('months', 1)} мес."
     if product == "dc_renew":

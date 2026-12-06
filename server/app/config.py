@@ -90,9 +90,12 @@ class Settings:
         self.DEDICATED_HTTP_PROXY: str = env.get("DEDICATED_HTTP_PROXY", "")
         self.STORE_DC_PRICE_RUB: int = int(env.get("STORE_DC_PRICE_RUB", "400") or 400)
         self.STORE_DC_DAYS: int = int(env.get("STORE_DC_DAYS", "30") or 30)
+        self.STORE_DC_MONTHS: str = env.get("STORE_DC_MONTHS", "1,2,3,6")
+        self.STORE_DC_STEP_RUB: int = int(env.get("STORE_DC_STEP_RUB", "25") or 0)
+        self.STORE_DC_MIN_MONTH_RUB: int = int(env.get("STORE_DC_MIN_MONTH_RUB", "300") or 0)
         # Static residential (ISP) dedicated IP: price per month and the terms on sale (months)
         self.STORE_ISP_PRICE_RUB: int = int(env.get("STORE_ISP_PRICE_RUB", "850") or 850)
-        self.STORE_ISP_MONTHS: str = env.get("STORE_ISP_MONTHS", "1,2,3,6,12")
+        self.STORE_ISP_MONTHS: str = env.get("STORE_ISP_MONTHS", "1,2,3,6")
         # every next term on sale is this much cheaper per month, never below the floor
         self.STORE_ISP_STEP_RUB: int = int(env.get("STORE_ISP_STEP_RUB", "50") or 0)
         self.STORE_ISP_MIN_MONTH_RUB: int = int(env.get("STORE_ISP_MIN_MONTH_RUB", "500") or 0)

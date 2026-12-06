@@ -89,14 +89,9 @@ def traffic_cost_usd(ptype: str, gb: int) -> float:
     return max_cost_per_gb()[ptype] * gb
 
 
-def dc_price_rub() -> int:
-    return settings.STORE_DC_PRICE_RUB
-
-
-def isp_months() -> list[int]:
-    """Terms of the static residential IP on sale, in months (one month is 30 days at the vendor)."""
+def _months_list(raw: str) -> list[int]:
     out = []
-    for part in (settings.STORE_ISP_MONTHS or "").split(","):
+    for part in (raw or "").split(","):
         try:
             m = int(part.strip())
         except ValueError:
@@ -106,18 +101,43 @@ def isp_months() -> list[int]:
     return sorted(out) or [1]
 
 
+def _month_price(months: int, terms: list[int], base: int, step: int, floor: int) -> int:
+    """Price of one month for a term: the base, minus the step for each shorter term on sale."""
+    i = terms.index(months) if months in terms else 0
+    return max(base - max(step, 0) * i, floor, 1)
+
+
+def dc_months() -> list[int]:
+    """Terms of the dedicated datacenter IP on sale, in months (30 days a month at the vendor)."""
+    return _months_list(settings.STORE_DC_MONTHS)
+
+
+def dc_days(months: int) -> int:
+    return 30 * months
+
+
+def dc_month_price_rub(months: int = 1) -> int:
+    """1 month 400, 2 months 375 a month, 3 months 350, 6 months 325 with the default step."""
+    return _month_price(months, dc_months(), settings.STORE_DC_PRICE_RUB, settings.STORE_DC_STEP_RUB, settings.STORE_DC_MIN_MONTH_RUB)
+
+
+def dc_price_rub(months: int = 1) -> int:
+    return dc_month_price_rub(months) * months
+
+
+def isp_months() -> list[int]:
+    """Terms of the static residential IP on sale, in months (one month is 30 days at the vendor)."""
+    return _months_list(settings.STORE_ISP_MONTHS)
+
+
 def isp_days(months: int) -> int:
     """Vendor term for a number of months: 30 days a month, a year is 360 days."""
     return 30 * months
 
 
 def isp_month_price_rub(months: int) -> int:
-    """Price of one month for a term: the base price, minus the step for each shorter term on sale
-    (1 month 850, 2 months 800 a month, 3 months 750, 6 months 700, 12 months 650)."""
-    terms = isp_months()
-    i = terms.index(months) if months in terms else 0
-    price = settings.STORE_ISP_PRICE_RUB - max(settings.STORE_ISP_STEP_RUB, 0) * i
-    return max(price, settings.STORE_ISP_MIN_MONTH_RUB, 1)
+    """1 month 850, 2 months 800 a month, 3 months 750, 6 months 700 with the default step."""
+    return _month_price(months, isp_months(), settings.STORE_ISP_PRICE_RUB, settings.STORE_ISP_STEP_RUB, settings.STORE_ISP_MIN_MONTH_RUB)
 
 
 def isp_price_rub(months: int) -> int:

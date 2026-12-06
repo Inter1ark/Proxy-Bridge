@@ -689,8 +689,9 @@ def screen_store(lang: str) -> View:
     isp_min = min((x["price_rub_month"] for x in isp_terms), default=settings.STORE_ISP_PRICE_RUB)
     parts = [t(lang, "store.head")]
     if dc:
-        parts.append(t(lang, "store.dc.block", price=dc["price_rub"], days=dc["days"], n=len(dc["countries"]),
-                       flags=flags_line(dc["countries"], lang)))
+        dc_terms = dc.get("terms") or []
+        dc_min = min((x["price_rub_month"] for x in dc_terms), default=dc["price_rub"])
+        parts.append(t(lang, "store.dc.block", price=dc_min, n=len(dc["countries"]), flags=flags_line(dc["countries"], lang)))
     if isp:
         parts.append(t(lang, "store.isp.block", price=isp_min, n=len(isp["countries"]), flags=flags_line(isp["countries"], lang)))
     if tr:
@@ -704,7 +705,7 @@ def screen_store(lang: str) -> View:
         text = "\n\n".join(p.split("\n")[0] if 0 < i < len(parts) - 1 else p for i, p in enumerate(parts))
     rows = []
     if dc:
-        rows.append([btn("🖥 " + t(lang, "store.dc") + f": {dc['price_rub']} {rub(lang)}", "s:dc")])
+        rows.append([btn("🖥 " + t(lang, "store.dc") + f": {min((x['price_rub_month'] for x in (dc.get('terms') or [])), default=dc['price_rub'])} {rub(lang)}/{'mo' if lang == 'en' else 'мес'}", "s:dc")])
     if isp:
         rows.append([btn("🏠 " + t(lang, "store.isp") + f": {isp_min} {rub(lang)}/{'mo' if lang == 'en' else 'мес'}", "s:isp")])
     if tr:
@@ -718,7 +719,7 @@ def store_title(lang: str, product: str, params: dict) -> str:
     code = params.get("country", "")
     name = f"{flag(code)} {country_name(code, lang)}" if code else ""
     if product == "dc":
-        return f"{t(lang, 'store.dc.title', days=settings.STORE_DC_DAYS)}, {name}"
+        return f"{t(lang, 'store.dc.title')}, {name}, {params.get('months', 1)} {'mo.' if lang == 'en' else 'мес.'}"
     if product == "isp":
         return f"{t(lang, 'store.isp.title')}, {name}, {params.get('months', 1)} {'mo.' if lang == 'en' else 'мес.'}"
     if product == "traffic":
@@ -760,7 +761,7 @@ def screen_store_countries(ctx: Ctx, product: str, page: int) -> View:
         title = t(lang, "tr." + draft["type"])
         back = "s:tr"
     else:
-        title = t(lang, "store.dc.title", days=settings.STORE_DC_DAYS) if product == "dc" else t(lang, "store.isp.title")
+        title = t(lang, "store.dc.title") if product == "dc" else t(lang, "store.isp.title")
         back = "m:store"
         update_state(ctx.db, ctx.user, draft={"product": product}, await_=None)
     text = t(lang, "store.pick.country", product=title, n=len(items))
@@ -910,11 +911,9 @@ def screen_proxy(ctx: Ctx, p: StoreProxy, note: str = "") -> View:
              port=view["port"], login=esc(view["login"]), password=esc(view["password"]), extra=extra)
     rows = []
     if view["can_renew"]:
-        if p.kind == "isp":
-            months = store._isp_months_of(db, p)
-            rows.append([btn("🔁 " + t(lang, "px.renew.isp", n=months, rub=store_pricing.isp_price_rub(months)), f"pxr:{p.id}")])
-        else:
-            rows.append([btn("🔁 " + t(lang, "px.renew", days=settings.STORE_DC_DAYS, rub=store_pricing.dc_price_rub()), f"pxr:{p.id}")])
+        months = store._months_of(db, p)
+        rub_total = store_pricing.isp_price_rub(months) if p.kind == "isp" else store_pricing.dc_price_rub(months)
+        rows.append([btn("🔁 " + t(lang, "px.renew.isp", n=months, rub=rub_total), f"pxr:{p.id}")])
     action = []
     if view["can_topup"]:
         action.append(btn("➕ " + t(lang, "px.topup"), f"pxt:{p.id}"))
@@ -1283,15 +1282,16 @@ def _dispatch(ctx: Ctx, head: str, parts: list[str]):
     if head == "sc" and len(parts) == 3:
         product, code = parts[1], parts[2].upper()
         draft = state(user).get("draft") or {}
-        if product == "dc":
-            return screen_store_confirm(ctx, {"product": "dc", "country": code}, "s:dc")
-        if product == "isp":
-            update_state(db, user, draft={"product": "isp", "country": code})
-            cat = catalog().get("isp") or {}
+        if product in ("dc", "isp"):
+            update_state(db, user, draft={"product": product, "country": code})
+            cat = catalog().get(product) or {}
+            terms = [term for term in cat.get("terms", []) if code in term.get("countries", [])]
+            if product == "dc" and not terms:  # a server before terms: one month at the catalog price
+                return screen_store_confirm(ctx, {"product": "dc", "country": code, "months": 1}, "s:dc")
             rows = [[btn(t(lang, "store.isp.term.n", n=term["months"], rub=term["price_rub"], month=term["price_rub_month"]),
-                         f"st:{term['months']}")] for term in cat.get("terms", []) if code in term.get("countries", [])]
-            rows.append(back_row(lang, "s:isp"))
-            return View(t(lang, "store.isp.term", flag=flag(code), country=esc(country_name(code, lang))), kb(*rows), "isp")
+                         f"st:{term['months']}")] for term in terms]
+            rows.append(back_row(lang, f"s:{product}"))
+            return View(t(lang, f"store.{product}.term", flag=flag(code), country=esc(country_name(code, lang))), kb(*rows), product)
         if product == "tr":
             if draft.get("type") not in TR_TYPES:
                 return screen_traffic_types(lang)
@@ -1304,10 +1304,10 @@ def _dispatch(ctx: Ctx, head: str, parts: list[str]):
         return screen_store(lang)
     if head == "st" and len(parts) == 2 and parts[1].isdigit():
         draft = dict(state(user).get("draft") or {})
-        if draft.get("product") != "isp" or not draft.get("country"):
+        if draft.get("product") not in ("dc", "isp") or not draft.get("country"):
             return screen_store(lang)
         draft["months"] = int(parts[1])
-        return screen_store_confirm(ctx, draft, f"sc:isp:{draft['country']}")
+        return screen_store_confirm(ctx, draft, f"sc:{draft['product']}:{draft['country']}")
     if head == "sr" and len(parts) == 2 and parts[1] in store.ROTATIONS:
         draft = dict(state(user).get("draft") or {})
         if draft.get("product") != "traffic" or not draft.get("country"):

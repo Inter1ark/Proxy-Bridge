@@ -33,7 +33,7 @@ public sealed class StoreGeo
     public string Name { get; init; } = "";
 }
 
-/// <summary>A term of the static residential IP: months, price and the countries in stock for it.</summary>
+/// <summary>A term of a dedicated proxy (static residential or datacenter): months, price and the countries in stock for it.</summary>
 public sealed class StoreIspTerm
 {
     public int Months { get; init; }
@@ -50,10 +50,10 @@ public sealed class StoreCatalog
     public List<StoreCountry> IspCountries { get; init; } = new();
     public bool HasIsp => IspTerms.Count > 0 && IspCountries.Count > 0;
 
-    public int DcPriceRub { get; init; }
-    public int DcDays { get; init; }
+    public int DcPriceRubMonth { get; init; }
+    public List<StoreIspTerm> DcTerms { get; init; } = new();
     public List<StoreCountry> DcCountries { get; init; } = new();
-    public bool HasDc => DcCountries.Count > 0;
+    public bool HasDc => DcTerms.Count > 0 && DcCountries.Count > 0;
 
     public Dictionary<string, double> GbPriceRub { get; init; } = new();
     public int MinGb { get; init; } = 1;
@@ -229,16 +229,13 @@ public sealed class StoreService
         var dc = j["dc"] as JsonObject;
         var tr = j["traffic"] as JsonObject;
         var isp = j["isp"] as JsonObject;
-        var terms = new List<StoreIspTerm>();
-        if (isp?["terms"] is JsonArray ta)
-            foreach (var t in ta)
-            {
-                var codes = new List<string>();
-                if (t?["countries"] is JsonArray ca)
-                    foreach (var c in ca) codes.Add(Str(c));
-                terms.Add(new StoreIspTerm { Months = Int(t?["months"]), Days = Int(t?["days"]), PriceRub = Int(t?["price_rub"]),
-                    PriceRubMonth = Int(t?["price_rub_month"]), Countries = codes });
-            }
+        var terms = Terms(isp?["terms"]);
+        var dcCountries = Countries(dc?["countries"]);
+        var dcTerms = Terms(dc?["terms"]);
+        // a server before terms for the dedicated proxy sent one 30-day price: read it as a one-month term
+        if (dcTerms.Count == 0 && Int(dc?["price_rub"]) > 0)
+            dcTerms.Add(new StoreIspTerm { Months = 1, Days = Int(dc?["days"]), PriceRub = Int(dc?["price_rub"]),
+                PriceRubMonth = Int(dc?["price_rub"]), Countries = dcCountries.Select(c => c.Code).ToList() });
         var prices = new Dictionary<string, double>();
         if (tr?["gb_price_rub"] is JsonObject p)
             foreach (var kv in p)
@@ -246,17 +243,32 @@ public sealed class StoreService
         return new StoreCatalog
         {
             IspPriceRubMonth = Int(isp?["price_rub_month"]),
-            IspTerms = terms.Where(t => t.Months > 0 && t.PriceRub > 0).ToList(),
+            IspTerms = terms,
             IspCountries = Countries(isp?["countries"]),
-            DcPriceRub = Int(dc?["price_rub"]),
-            DcDays = Int(dc?["days"]),
-            DcCountries = Countries(dc?["countries"]),
+            DcPriceRubMonth = Int(dc?["price_rub_month"]) > 0 ? Int(dc?["price_rub_month"]) : Int(dc?["price_rub"]),
+            DcTerms = dcTerms,
+            DcCountries = dcCountries,
             GbPriceRub = prices,
             MinGb = Math.Max(1, Int(tr?["min_gb"])),
             MaxGb = Math.Max(1, Int(tr?["max_gb"])),
             TtlMax = Math.Max(1, Int(tr?["ttl_max"])),
             TrafficCountries = Countries(tr?["countries"])
         };
+    }
+
+    private static List<StoreIspTerm> Terms(JsonNode? arr)
+    {
+        var terms = new List<StoreIspTerm>();
+        if (arr is not JsonArray ta) return terms;
+        foreach (var t in ta)
+        {
+            var codes = new List<string>();
+            if (t?["countries"] is JsonArray ca)
+                foreach (var c in ca) codes.Add(Str(c));
+            terms.Add(new StoreIspTerm { Months = Int(t?["months"]), Days = Int(t?["days"]), PriceRub = Int(t?["price_rub"]),
+                PriceRubMonth = Int(t?["price_rub_month"]), Countries = codes });
+        }
+        return terms.Where(t => t.Months > 0 && t.PriceRub > 0).ToList();
     }
 
     private static List<StoreGeo> Geo(JsonNode? arr)

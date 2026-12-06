@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 import pytest
@@ -264,6 +265,27 @@ def test_dc_order_flow_and_unknown_outcome(client, store, db_session):
     order = db_session.query(StoreOrder).filter_by(token=token2).one()
     assert order.fulfill == "manual" and not order.refunded
     assert len(store["bought"]) == 1
+
+
+def test_dc_catalog_terms_and_order_with_a_term(client, store, db_session):
+    data = post(client, "/catalog", store).json()
+    dc = data["dc"]
+    assert dc["price_rub_month"] == 400 and dc["price_rub"] == 400 and dc["days"] == 30
+    assert [(t["months"], t["days"], t["price_rub_month"], t["price_rub"]) for t in dc["terms"]] ==         [(1, 30, 400, 400), (2, 60, 375, 750), (3, 90, 350, 1050), (6, 180, 325, 1950)]
+    assert dc["terms"][0]["countries"] == ["BG", "DE"]
+    # a year is no longer on sale, for either kind
+    r = post(client, "/quote", store, product="dc", params={"country": "DE", "months": 12})
+    assert r.status_code == 400 and r.json()["error"] == "bad_months"
+    r = post(client, "/order", store, product="dc", method="yookassa", params={"country": "DE", "months": 3})
+    assert r.status_code == 200, r.text
+    assert r.json()["amount_rub"] == 1050
+    token = r.json()["token"]
+    pay(store, token)
+    post(client, "/order/status", store, token=token)
+    run(db_session)
+    assert store["bought"] == ["prod-de"]
+    order = db_session.query(StoreOrder).filter_by(token=token).one()
+    assert json.loads(order.params)["months"] == 3
 
 
 def test_isp_catalog_terms_and_prices(client, store):
