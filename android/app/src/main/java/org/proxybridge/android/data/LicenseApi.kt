@@ -68,6 +68,18 @@ object LicenseApi {
         }
     }
 
+    /** Proxy list sync (POST /api/license/proxies): the merged list from the server, or null. */
+    suspend fun syncProxies(context: Context, key: String, version: String, items: org.json.JSONArray): JSONObject? = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().put("key", key.trim().uppercase()).put("hwid", hwid(context)).put("app_version", version)
+                .put("platform", "android").put("items", items).toString()
+            val (status, json) = post("$BASE/api/license/proxies", body)
+            if (status == 200 && json.optBoolean("ok")) json else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun post(url: String, body: String): Pair<Int, JSONObject> {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "POST"

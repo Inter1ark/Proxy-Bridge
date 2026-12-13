@@ -271,6 +271,20 @@ public static class ProcessCatalog
             if (sp <= 0) continue;
             var path = line.Substring(sp + 1).Trim();
             if (!path.StartsWith("/", StringComparison.Ordinal)) continue;
+            // An app started from a quarantined download runs from a random temporary copy
+            // (/private/var/folders/.../AppTranslocation/<id>/d/Name.app) that changes on every start:
+            // list it by the bundle name, which the core matches wherever the bundle lives.
+            if (path.Contains("/AppTranslocation/", StringComparison.Ordinal))
+            {
+                var moved = MacBundlePath(path);
+                if (moved.Length == 0) continue;
+                var movedName = System.IO.Path.GetFileName(moved);
+                if (MacHiddenNames.Contains(System.IO.Path.GetFileNameWithoutExtension(movedName))) continue;
+                if (selfBundle.Length > 0 && string.Equals(moved, selfBundle, StringComparison.Ordinal)) continue;
+                if (!byKey.ContainsKey(movedName))
+                    byKey[movedName] = new RunningProgram(movedName, movedName, HasWindow: true);
+                continue;
+            }
             if (MacSystemPrefixes.Any(pre => path.StartsWith(pre, StringComparison.Ordinal))) continue;
 
             var bundle = MacBundlePath(path);

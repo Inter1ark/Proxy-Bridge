@@ -76,6 +76,10 @@ data class AppConfig(
     val lastUpdateCheck: Long = 0,
     val updateVersion: String = "",     // newer version seen in the manifest, "" when up to date
     val updateUrl: String = "",
+    // proxy list sync with the other devices of the key (see ProxySync): when each proxy was last changed
+    // here (url -> ISO UTC) and the proxies deleted here that the server has not taken yet
+    val syncStamps: Map<String, String> = emptyMap(),
+    val syncDeleted: Map<String, String> = emptyMap(),
 ) {
     fun proxy(id: Int): ProxyEntry? = proxies.firstOrNull { it.id == id }
 
@@ -150,13 +154,30 @@ object ConfigStore {
 
     val current: AppConfig get() = _config.value
 
+    /** Called after a change of the proxy list made on this device (ProxySync schedules a sync). */
+    @Volatile var onProxiesChanged: (() -> Unit)? = null
+
     @Synchronized
-    fun update(change: (AppConfig) -> AppConfig) {
-        val next = change(_config.value)
+    fun update(change: (AppConfig) -> AppConfig) = save(change, fromSync = false)
+
+    /** A change that comes from the server: not stamped as a local change, does not trigger another sync. */
+    @Synchronized
+    fun updateFromSync(change: (AppConfig) -> AppConfig) = save(change, fromSync = true)
+
+    private fun save(change: (AppConfig) -> AppConfig, fromSync: Boolean) {
+        val prev = _config.value
+        var next = change(prev)
+        var proxiesChanged = false
+        if (!fromSync) {
+            val stamped = ProxySync.stamp(prev, next)
+            proxiesChanged = stamped !== next
+            next = stamped
+        }
         _config.value = next
         try {
             file.writeText(json.encodeToString(next))
         } catch (_: Exception) {
         }
+        if (proxiesChanged) onProxiesChanged?.invoke()
     }
 }

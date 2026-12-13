@@ -128,6 +128,14 @@ enum LicenseAPI {
         return .error((json["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "other")
     }
 
+    /// Proxy list sync (POST /api/license/proxies): the merged list from the server, or nil.
+    static func syncProxies(_ key: String, _ items: [[String: Any]]) async -> [String: Any]? {
+        let body: [String: Any] = ["key": key.trimmingCharacters(in: .whitespaces).uppercased(), "hwid": hwid,
+                                   "app_version": appVersion, "platform": "ios", "items": items]
+        guard let (code, json) = await post("/api/license/proxies", body), code == 200, json["ok"] as? Bool == true else { return nil }
+        return json
+    }
+
     private static func post(_ path: String, _ body: [String: Any]) async -> (Int, [String: Any])? {
         guard let url = URL(string: base + path) else { return nil }
         var req = URLRequest(url: url)

@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -21,6 +22,9 @@ public class LicenseState
     public DateTime? ExpiresAt { get; set; }
     public DateTime? LastCheckUtc { get; set; }
     public string Hwid { get; set; } = "";
+    /// <summary>The key's device limit and current use from the last server check; 0 when not known yet.</summary>
+    public int MaxDevices { get; set; }
+    public int ActivatedDevices { get; set; }
 
     public bool HasKey => !string.IsNullOrWhiteSpace(Key);
 
@@ -203,7 +207,9 @@ public class LicenseService
             Plan = config.LicensePlan ?? "",
             ExpiresAt = ParseIso(config.LicenseExpiresAt),
             LastCheckUtc = ParseIso(config.LicenseLastCheckUtc),
-            Hwid = config.LicenseHwid ?? ""
+            Hwid = config.LicenseHwid ?? "",
+            MaxDevices = config.LicenseMaxDevices,
+            ActivatedDevices = config.LicenseActivatedDevices
         };
     }
 
@@ -254,6 +260,11 @@ public class LicenseService
             config.LicenseLastCheckUtc = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
             config.LicenseHwid = GetHwid();
             config.LicenseExpiredKey = "";
+            if (result.MaxDevices > 0)
+            {
+                config.LicenseMaxDevices = result.MaxDevices;
+                config.LicenseActivatedDevices = result.ActivatedDevices;
+            }
             ConfigManager.SaveConfig(config);
         }
     }
@@ -348,6 +359,45 @@ public class LicenseService
         }
     }
 
+    /// <summary>
+    /// Proxy list sync with the other devices of this key (POST /api/license/proxies): sends the whole local
+    /// list plus the local deletions, returns the merged list from the server, or null when there is no key,
+    /// no network or the server refused.
+    /// </summary>
+    public async Task<JsonObject?> SyncProxiesAsync(JsonArray items)
+    {
+        var state = GetCachedState();
+        if (!state.HasKey) return null;
+        try
+        {
+            var body = new JsonObject
+            {
+                ["key"] = state.Key,
+                ["hwid"] = GetHwid(),
+                ["app_version"] = AppVersion,
+                ["platform"] = DeviceInfo.Platform,
+                ["os"] = DeviceInfo.Os,
+                ["model"] = DeviceInfo.Model,
+                ["items"] = items
+            };
+            using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            using var response = await Http.PostAsync(ApiBase + "/proxies", content);
+            var text = await response.Content.ReadAsStringAsync();
+            var json = JsonNode.Parse(text) as JsonObject;
+            if (json == null || json["ok"]?.GetValue<bool>() != true)
+            {
+                AppLog.Warn($"proxy sync: {(int)response.StatusCode} {json?["error"]?.GetValue<string>() ?? "bad response"}");
+                return null;
+            }
+            return json;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("proxy sync: " + ex.GetType().Name);
+            return null;
+        }
+    }
+
     private async Task<LicenseResult> PostLicenseAsync(string endpoint, string key)
     {
         try
@@ -424,7 +474,7 @@ public class LicenseService
                 return _hwid;
             }
 
-            // Fallback: random GUID stored in the config
+            // No MachineGuid (macOS): the id saved in the config keeps the existing activations
             var config = ConfigManager.LoadConfig();
             if (!string.IsNullOrWhiteSpace(config.LicenseHwid) && config.LicenseHwid.Length == 64)
             {
@@ -432,10 +482,41 @@ public class LicenseService
                 return _hwid;
             }
 
-            _hwid = Sha256Hex(Guid.NewGuid().ToString("N") + "|" + Environment.MachineName);
+            // A Mac without a saved id: its hardware UUID, so a reset config or a second start in another
+            // context does not make the same Mac a new device (clients ran out of device slots, 12.12).
+            // A random id stays the last resort.
+            var platformUuid = OperatingSystem.IsMacOS() ? ReadMacPlatformUuid() : null;
+            _hwid = !string.IsNullOrWhiteSpace(platformUuid)
+                ? Sha256Hex("mac|" + platformUuid.Trim().ToUpperInvariant())
+                : Sha256Hex(Guid.NewGuid().ToString("N") + "|" + Environment.MachineName);
             config.LicenseHwid = _hwid;
             ConfigManager.SaveConfig(config);
             return _hwid;
+        }
+    }
+
+    /// <summary>IOPlatformUUID of the Mac (ioreg), the same for every user and every reinstall; null when unknown.</summary>
+    private static string? ReadMacPlatformUuid()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "/usr/sbin/ioreg",
+                Arguments = "-rd1 -c IOPlatformExpertDevice",
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (p == null) return null;
+            var text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(3000);
+            var m = Regex.Match(text, "\"IOPlatformUUID\"\\s*=\\s*\"([0-9A-Fa-f-]{36})\"");
+            return m.Success ? m.Groups[1].Value : null;
+        }
+        catch
+        {
+            return null;
         }
     }
 

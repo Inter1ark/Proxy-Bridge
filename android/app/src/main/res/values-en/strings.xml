@@ -99,4 +99,7 @@
     <string name="pb_update_download">Download</string>
     <string name="pb_update_failed">Could not check for updates.</string>
     <string name="pb_update_banner_fmt">Version %1$s is available. Tap to download.</string>
+    <string name="pb_log_copied">Copied</string>
+    <string name="pb_log_copy">Copy</string>
+    <string name="pb_log_share">Share</string>
 </resources>

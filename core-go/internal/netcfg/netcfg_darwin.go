@@ -226,7 +226,16 @@ func viaArgs(gw Gateway) []string {
 func AddHostRoute(ip netip.Addr, gw Gateway, undo *Undo) error {
 	args := append([]string{"-n", "add", "-inet", "-host", ip.String()}, viaArgs(gw)...)
 	if _, err := run("route", args...); err != nil {
-		return err
+		// A session that died (crash, power loss, killed helper) leaves its host route behind and the
+		// next start failed on "File exists": replace the leftover route with the current gateway.
+		if !strings.Contains(strings.ToLower(err.Error()), "file exists") {
+			return err
+		}
+		Logf("route: a host route to %s is left from the last session, replacing it", ip)
+		_, _ = run("route", "-n", "delete", "-inet", "-host", ip.String())
+		if _, err := run("route", args...); err != nil {
+			return err
+		}
 	}
 	undo.Push(func() error {
 		_, err := run("route", "-n", "delete", "-inet", "-host", ip.String())

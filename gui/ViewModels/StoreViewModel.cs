@@ -689,11 +689,13 @@ public sealed class StoreViewModel : ViewModelBase
             if (!SetProperty(ref _method, value)) return;
             OnPropertyChanged(nameof(IsCard));
             OnPropertyChanged(nameof(IsCrypto));
+            OnPropertyChanged(nameof(IsXRocket));
         }
     }
 
     public bool IsCard => _method == "yookassa";
     public bool IsCrypto => _method == "cryptobot";
+    public bool IsXRocket => _method == "xrocket";
 
     public string PriceText => _price is int p ? p.ToString("N0", CultureInfo.GetCultureInfo("ru-RU")) + " ₽" : "--";
     public string PayButtonText => _price is int p

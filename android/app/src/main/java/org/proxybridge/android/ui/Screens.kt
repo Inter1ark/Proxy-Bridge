@@ -448,13 +448,35 @@ fun planText(l: LicenseState): String {
 
 @Composable
 fun LogDialog(text: String, onDismiss: () -> Unit) {
+    // clients send the log to support: it can be selected, copied in one tap or shared to a messenger
+    val ctx = LocalContext.current
+    val copied = stringResource(R.string.pb_log_copied)
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.pb_ok)) } },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("ProxyBridge log", text))
+                    android.widget.Toast.makeText(ctx, copied, android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.pb_log_copy)) }
+                TextButton(onClick = {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "ProxyBridge log")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, text.takeLast(90_000))
+                    ctx.startActivity(android.content.Intent.createChooser(send, null))
+                }) { Text(stringResource(R.string.pb_log_share)) }
+            }
+        },
         title = { Text(stringResource(R.string.pb_logs)) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().height(420.dp)) {
-                item { Text(text.ifBlank { "…" }, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color(0xFFB8C0D8)) }
+                item {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(text.ifBlank { "…" }, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color(0xFFB8C0D8))
+                    }
+                }
             }
         },
     )

@@ -152,6 +152,19 @@ public class App : Application
         return new LicenseWindow { DataContext = vm };
     }
 
+    /// <summary>A second start of the program: show the window of this running copy (from the tray too).</summary>
+    public void BringToFront()
+    {
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
+        Window? w = desktop.MainWindow;
+        if (w == null)
+            foreach (var x in desktop.Windows) { w = x; break; }
+        if (w == null) return;
+        w.Show();
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        w.Activate();
+    }
+
     /// <summary>Creates and shows the main window (after a successful activation) and makes it the lifetime's MainWindow.</summary>
     public void ShowMainWindow()
     {

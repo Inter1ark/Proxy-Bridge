@@ -23,7 +23,7 @@ namespace ProxyBridge.GUI.ViewModels;
 /// proxies with real checks) and SETTINGS. The engine is driven per docs/CORE_API.md through
 /// <see cref="RulePlanner"/>; on macOS only the "all other apps" row exists.
 /// </summary>
-public class MainWindowViewModel : ViewModelBase
+public partial class MainWindowViewModel : ViewModelBase
 {
     private static void Log(string msg) => AppLog.Info(msg);
 
@@ -95,6 +95,7 @@ public class MainWindowViewModel : ViewModelBase
         ShowStoreCommand = new RelayCommand(() => ShowPage(AppPage.Store));
         Store = new StoreViewModel(AddStoreProxy, raw => FindProxy(raw) != null, () => _mainWindow);
         Providers = new ProvidersViewModel(AddProviderProxies, raw => FindProxy(raw) != null);
+        Sms = new SmsViewModel(() => _mainWindow);
         ShowSettingsCommand = new RelayCommand(() => ShowPage(AppPage.Settings));
 
         MainActionCommand = new RelayCommand(async () => await MainAction());
@@ -162,6 +163,7 @@ public class MainWindowViewModel : ViewModelBase
         LoadSettings();
         RefreshLicenseInfo();
         SetIdleStatus();
+        StartProxySync();
 
         I18n.Instance.LanguageChanged += OnLanguageChanged;
     }
@@ -177,6 +179,8 @@ public class MainWindowViewModel : ViewModelBase
     public StoreViewModel Store { get; }
     /// <summary>"Proxy providers" window (ASocks, ProxyLine accounts by API key).</summary>
     public ProvidersViewModel Providers { get; }
+    /// <summary>"Номер для SMS-кода" window on the store page.</summary>
+    public SmsViewModel Sms { get; }
     public ICommand ShowSettingsCommand { get; }
     public ICommand MainActionCommand { get; }
     public ICommand AddRuleCommand { get; }
@@ -269,6 +273,23 @@ public class MainWindowViewModel : ViewModelBase
         foreach (var p in Proxies) p.IsEditing = false;
         Page = page;
         if (page == AppPage.Store) _ = Store.OnShownAsync();
+        if (page == AppPage.Settings) _ = RefreshDevicesAsync();
+    }
+
+    /// <summary>Settings shows the key's device count: re-read it (at most every 5 minutes), a device bought on the site shows up.</summary>
+    private async Task RefreshDevicesAsync()
+    {
+        if (!_license.HasKey || DateTime.UtcNow - _lastDevicesRefresh < TimeSpan.FromMinutes(5)) return;
+        _lastDevicesRefresh = DateTime.UtcNow;
+        try
+        {
+            var result = await LicenseService.Instance.RefreshQuietAsync();
+            if (result.Ok) RefreshLicenseInfo();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Device count refresh failed: " + ex.GetType().Name);
+        }
     }
 
     /// <summary>
@@ -535,10 +556,19 @@ public class MainWindowViewModel : ViewModelBase
 
     private void DeleteProxy(ProxyItem? item)
     {
-        if (item == null) return;
-        var index = Proxies.IndexOf(item);
-        if (index < 0) return;
+        if (item == null || Proxies.IndexOf(item) < 0) return;
+        var usedByRules = RemoveProxyCore(item);
+        SaveSettings();
+        Providers.RefreshInList();
+        ProxiesStatus.Set(usedByRules ? "proxies.deleted_rules" : "proxies.deleted", StatusKind.Neutral, item.Name);
+        OnRulesChanged();
+    }
 
+    /// <summary>Removes a proxy from the list and from every rule that used it (no save). True when a rule used it.</summary>
+    private bool RemoveProxyCore(ProxyItem item)
+    {
+        var index = Proxies.IndexOf(item);
+        if (index < 0) return false;
         var usedByRules = false;
         _loading = true;
         try
@@ -567,10 +597,7 @@ public class MainWindowViewModel : ViewModelBase
         {
             _loading = false;
         }
-        SaveSettings();
-        Providers.RefreshInList();
-        ProxiesStatus.Set(usedByRules ? "proxies.deleted_rules" : "proxies.deleted", StatusKind.Neutral, item.Name);
-        OnRulesChanged();
+        return usedByRules;
     }
 
     private void StartRename(ProxyItem? item)
@@ -1664,6 +1691,7 @@ public class MainWindowViewModel : ViewModelBase
                 defaultRaw = (config.DefaultProxy ?? "").Trim();
             }
 
+            LoadSyncState(config, proxies);
             Proxies.Clear();
             while (ProxyChoices.Count > 1) ProxyChoices.RemoveAt(ProxyChoices.Count - 1);
             foreach (var raw in proxies)
@@ -1707,6 +1735,8 @@ public class MainWindowViewModel : ViewModelBase
         {
             // Load-modify-save keeps fields owned by other components (license cache, language, updates).
             var config = ConfigManager.LoadConfig();
+            var listBefore = (config.LoadedProxyList ?? new()).ToList();
+            var labelsBefore = new Dictionary<string, string>(config.ProxyLabels ?? new(), StringComparer.Ordinal);
             config.CloseToTray = _minimizeToTray;
             config.StartWithWindows = _startWithWindows;
             config.AutoConnectLastProxy = _autoConnectLastProxy;
@@ -1728,8 +1758,13 @@ public class MainWindowViewModel : ViewModelBase
             config.ProxyChecks = Proxies
                 .Where(p => _proxyChecks.ContainsKey(p.Raw))
                 .ToDictionary(p => p.Raw, p => _proxyChecks[p.Raw], StringComparer.Ordinal);
+            var listChanged = StampLocalChanges(listBefore, labelsBefore, config.LoadedProxyList, config.ProxyLabels);
+            config.ProxySyncStamps = new Dictionary<string, string>(_syncStamps, StringComparer.Ordinal);
+            config.ProxySyncDeleted = new Dictionary<string, string>(_syncDeleted, StringComparer.Ordinal);
             if (!ConfigManager.SaveConfig(config))
                 AppLog.Error("Failed to save config.json");
+            else if (listChanged)
+                ScheduleProxySync();
         }
         catch (Exception ex)
         {
@@ -1791,6 +1826,16 @@ public class MainWindowViewModel : ViewModelBase
             : I18n.T("license.valid_forever");
 
     public string LicenseMaskedKey => _license.MaskedKey;
+
+    /// <summary>"Ключ работает на 1 из 4 устройств" from the last server check; empty while not known.</summary>
+    public string LicenseDevicesText => _license.HasKey && _license.MaxDevices > 0
+        ? I18n.T("license.devices_used", Math.Max(1, _license.ActivatedDevices), _license.MaxDevices)
+        : "";
+    public bool HasLicenseDevices => LicenseDevicesText.Length > 0;
+    public string LicenseDevicesHint => _license.HasKey && _license.MaxDevices > 0
+        ? I18n.T("license.devices_hint")
+        : I18n.T("license.add_device_hint");
+    private DateTime _lastDevicesRefresh = DateTime.MinValue;
 
     private bool IsLicenseNearEnd => _license.HasKey && _license.ExpiresAt.HasValue
                                      && _license.ExpiresAt.Value - DateTime.UtcNow <= LicenseService.RenewWarning;
@@ -1854,6 +1899,7 @@ public class MainWindowViewModel : ViewModelBase
     /// <summary>Re-reads the cached license (plan, expiry, masked key).</summary>
     public void RefreshLicenseInfo()
     {
+        var hadKey = _license.HasKey ? _license.Key : "";
         try
         {
             _license = LicenseService.Instance.GetCachedState();
@@ -1867,9 +1913,14 @@ public class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(LicensePlanText));
         OnPropertyChanged(nameof(LicenseExpiresText));
         OnPropertyChanged(nameof(LicenseMaskedKey));
+        OnPropertyChanged(nameof(LicenseDevicesText));
+        OnPropertyChanged(nameof(HasLicenseDevices));
+        OnPropertyChanged(nameof(LicenseDevicesHint));
         OnPropertyChanged(nameof(LicenseFooterText));
         OnPropertyChanged(nameof(IsRenewBannerVisible));
         OnPropertyChanged(nameof(RenewBannerText));
+        // a key activated (or changed) while the window is open: bring the list of that key at once
+        if (_license.HasKey && _license.Key != hadKey) ScheduleProxySync();
     }
 
     private async Task UnlinkDevice()

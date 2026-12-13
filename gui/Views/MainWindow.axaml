@@ -114,6 +114,8 @@
 
             <!-- ================= Proxy providers (over everything below the title bar) ================= -->
             <v:ProvidersOverlay Grid.Row="1" Grid.RowSpan="3"/>
+            <!-- ================= Numbers for SMS codes (store page) ================= -->
+            <v:SmsOverlay Grid.Row="1" Grid.RowSpan="3"/>
         </Grid>
     </Border>
 </Window>

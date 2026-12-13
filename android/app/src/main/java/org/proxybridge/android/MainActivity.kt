@@ -36,8 +36,12 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -47,6 +51,7 @@ import org.proxybridge.android.data.ConfigStore
 import org.proxybridge.android.data.LicenseApi
 import org.proxybridge.android.data.LicenseState
 import org.proxybridge.android.data.ProxyEntry
+import org.proxybridge.android.data.ProxySync
 import org.proxybridge.android.data.UpdateCheck
 import org.proxybridge.android.ui.AppPickerDialog
 import org.proxybridge.android.ui.HomeScreen
@@ -84,6 +89,7 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         verifyLicenseInBackground()
         checkUpdateInBackground(manual = false)
+        startProxySync()
         setContent {
             PbTheme {
                 val config by ConfigStore.config.collectAsStateWithLifecycle()
@@ -211,8 +217,12 @@ class MainActivity : ComponentActivity() {
         licenseBusy = true; licenseNote = ""
         lifecycleScope.launch {
             when (val r = LicenseApi.activate(this@MainActivity, key, versionName())) {
-                is LicenseApi.Result.Ok -> ConfigStore.update {
-                    it.copy(license = LicenseState(key.trim().uppercase(), r.plan, r.expiresAt, System.currentTimeMillis(), LicenseApi.hwid(this@MainActivity)))
+                is LicenseApi.Result.Ok -> {
+                    ConfigStore.update {
+                        it.copy(license = LicenseState(key.trim().uppercase(), r.plan, r.expiresAt, System.currentTimeMillis(), LicenseApi.hwid(this@MainActivity)))
+                    }
+                    // a freshly activated phone gets the proxies of the key at once
+                    ProxySync.run(applicationContext, versionName())
                 }
                 is LicenseApi.Result.Error -> licenseNote = licenseError(r.code)
             }
@@ -275,6 +285,19 @@ class MainActivity : ComponentActivity() {
         "revoked" -> getString(R.string.pb_license_err_revoked)
         "network" -> getString(R.string.pb_license_err_network)
         else -> getString(R.string.pb_license_err_other, code)
+    }
+
+    /** Proxy list sync with the other devices of the key: when the app is on screen, every 5 minutes and after each change. */
+    private fun startProxySync() {
+        ConfigStore.onProxiesChanged = { ProxySync.schedule(lifecycleScope, applicationContext, versionName()) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    ProxySync.run(applicationContext, versionName())
+                    delay(300_000L)
+                }
+            }
+        }
     }
 
     private fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")

@@ -219,7 +219,9 @@
                         </Grid>
 
                         <StackPanel Spacing="10" IsVisible="{Binding HasLicense}" Margin="0,4,0,0">
-                            <TextBlock Classes="shint" Text="{i:Tr license.add_device_hint}"/>
+                            <TextBlock Classes="mono" FontSize="14" Foreground="{StaticResource PbTextBrush}"
+                                       IsVisible="{Binding HasLicenseDevices}" Text="{Binding LicenseDevicesText}"/>
+                            <TextBlock Classes="shint" Text="{Binding LicenseDevicesHint}"/>
                             <Button Classes="pb outline sm" HorizontalAlignment="Left" Command="{Binding AddDeviceCommand}">
                                 <StackPanel>
                                     <TextBlock Text="{i:Tr license.add_device}"/>

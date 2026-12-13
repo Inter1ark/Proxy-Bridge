@@ -99,4 +99,7 @@
     <string name="pb_update_download">Скачать</string>
     <string name="pb_update_failed">Не удалось проверить обновления.</string>
     <string name="pb_update_banner_fmt">Доступна версия %1$s. Нажми, чтобы скачать.</string>
+    <string name="pb_log_copied">Скопировано</string>
+    <string name="pb_log_copy">Копировать</string>
+    <string name="pb_log_share">Отправить</string>
 </resources>

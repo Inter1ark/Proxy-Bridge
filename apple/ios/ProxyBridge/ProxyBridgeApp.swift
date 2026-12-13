@@ -29,7 +29,10 @@ struct ProxyBridgeApp: App {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 state.refreshStatus()
-                Task { await state.verifyLicenseIfStale() }
+                Task {
+                    await state.verifyLicenseIfStale()
+                    await state.syncProxies()
+                }
             }
         }
     }

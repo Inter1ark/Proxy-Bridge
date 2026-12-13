@@ -1,0 +1,313 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ProxyBridge.GUI.ViewModels"
+             xmlns:i="using:ProxyBridge.GUI.Services"
+             xmlns:c="using:ProxyBridge.GUI.Controls"
+             x:Class="ProxyBridge.GUI.Views.SmsOverlay"
+             x:DataType="vm:MainWindowViewModel"
+             x:CompileBindings="True">
+
+    <UserControl.Styles>
+        <Style Selector="Border.pcard">
+            <Setter Property="Background" Value="#0E1426"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+        </Style>
+        <Style Selector="Border.box">
+            <Setter Property="Background" Value="#0A1020"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="20,18"/>
+        </Style>
+        <Style Selector="TextBlock.flabel">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="LetterSpacing" Value="0.6"/>
+            <Setter Property="Foreground" Value="{StaticResource PbMutedBrush}"/>
+        </Style>
+        <!-- a selectable card: service or number kind -->
+        <Style Selector="Button.pick">
+            <Setter Property="Background" Value="#0A1020"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.pick:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#101830"/>
+            <Setter Property="BorderBrush" Value="#3A4670"/>
+        </Style>
+        <Style Selector="Button.pick.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#14204A"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbAccentBrush}"/>
+        </Style>
+        <Style Selector="Button.pick:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Opacity" Value="0.45"/>
+            <Setter Property="Background" Value="#0A1020"/>
+        </Style>
+        <Style Selector="Button.seg.opt">
+            <Setter Property="Height" Value="NaN"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.rec">
+            <Setter Property="Background" Value="#34D399"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.step">
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="14,12"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="#C2050810" IsVisible="{Binding Sms.IsOpen}">
+        <Panel>
+
+            <!-- ===================== 1. Pick and pay ===================== -->
+            <Border Classes="pcard" Width="1040" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Sms.IsPickScreen}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="30,18">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="title" FontSize="28" Text="{i:Tr sms.title_caps}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="pb icon" Command="{Binding Sms.CloseCommand}">
+                                <c:Icon Data="{StaticResource IcoClose}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="30,22,30,28" Spacing="18">
+                        <TextBlock Classes="mono" FontSize="13" LineHeight="21" TextWrapping="Wrap" Foreground="{StaticResource PbTextBrush}" Text="{i:Tr sms.intro}"/>
+                        <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding Sms.IsLoading}"/>
+                        <Grid ColumnDefinitions="*,26,372">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="flabel"><Run Text="1  " Foreground="#9DB3FF"/><Run Text="{i:Tr sms.service_caps}"/></TextBlock>
+                                <Grid ColumnDefinitions="*,14,*">
+                                    <Button Grid.Column="0" Classes="pick" Classes.active="{Binding Sms.IsClaude}" IsEnabled="{Binding Sms.ClaudeAvailable}"
+                                            Command="{Binding Sms.SelectServiceCommand}" CommandParameter="claude">
+                                        <StackPanel Orientation="Horizontal" Spacing="14">
+                                            <Image Source="/Assets/Sms/claude.png" Width="46" Height="46"/>
+                                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock Classes="name" FontSize="21" Text="Claude"/>
+                                                <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbMutedBrush}" Text="Anthropic"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="pick" Classes.active="{Binding Sms.IsOpenAI}" IsEnabled="{Binding Sms.OpenAIAvailable}"
+                                            Command="{Binding Sms.SelectServiceCommand}" CommandParameter="openai">
+                                        <StackPanel Orientation="Horizontal" Spacing="14">
+                                            <Image Source="/Assets/Sms/openai.png" Width="46" Height="46"/>
+                                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock Classes="name" FontSize="21" Text="ChatGPT"/>
+                                                <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource PbMutedBrush}" Text="OpenAI"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <TextBlock Classes="flabel" Margin="0,10,0,0"><Run Text="2  " Foreground="#9DB3FF"/><Run Text="{i:Tr sms.number_caps}"/></TextBlock>
+                                <Button Classes="pick" Classes.active="{Binding Sms.IsSim}" IsEnabled="{Binding Sms.SimAvailable}"
+                                        Command="{Binding Sms.SelectTypeCommand}" CommandParameter="sim">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <c:FlagImage CountryCode="US" Width="28" Height="20" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <TextBlock FontSize="15" FontWeight="SemiBold" Text="{i:Tr sms.type.sim}"/>
+                                                <Border Classes="rec"><TextBlock FontFamily="{StaticResource PbMonoFont}" FontSize="10.5" Foreground="#0B1224" Text="{i:Tr sms.recommended_caps}"/></Border>
+                                            </StackPanel>
+                                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.type.sim_hint}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Classes="display" FontSize="22" VerticalAlignment="Center" Margin="14,0,0,0" Text="{Binding Sms.SimPriceText}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Classes="pick" Classes.active="{Binding Sms.IsVirtual}" IsEnabled="{Binding Sms.VirtualAvailable}"
+                                        Command="{Binding Sms.SelectTypeCommand}" CommandParameter="virtual">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <c:FlagImage CountryCode="US" Width="28" Height="20" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock FontSize="15" FontWeight="SemiBold" Text="{i:Tr sms.type.virtual}"/>
+                                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.type.virtual_hint}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Classes="display" FontSize="22" VerticalAlignment="Center" Margin="14,0,0,0" Text="{Binding Sms.VirtualPriceText}"/>
+                                    </Grid>
+                                </Button>
+                            </StackPanel>
+
+                            <Border Grid.Column="2" Classes="box">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="hdr" Text="{i:Tr sms.order_caps}"/>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.sum.service}"/><TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Text="{Binding Sms.ServiceTitle}"/></Grid>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.sum.number}"/><TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Text="{Binding Sms.TypeTitle}"/></Grid>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="mono" FontSize="12.5" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.sum.lives}"/><TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Text="{i:Tr sms.sum.minutes}"/></Grid>
+                                    <TextBlock Classes="flabel" Margin="0,6,0,0" Text="{i:Tr store.method}"/>
+                                    <Border Classes="segmented">
+                                        <Grid ColumnDefinitions="*,*,*">
+                                            <Button Grid.Column="0" Classes="seg opt" Classes.active="{Binding Sms.IsCard}" Command="{Binding Sms.SetMethodCommand}" CommandParameter="yookassa">
+                                                <TextBlock Text="{i:Tr store.method.card}"/>
+                                            </Button>
+                                            <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Sms.IsCrypto}" Command="{Binding Sms.SetMethodCommand}" CommandParameter="cryptobot">
+                                                <TextBlock Text="{i:Tr store.method.crypto}"/>
+                                            </Button>
+                                            <Button Grid.Column="2" Classes="seg opt" Classes.active="{Binding Sms.IsXRocket}" Command="{Binding Sms.SetMethodCommand}" CommandParameter="xrocket">
+                                                <TextBlock Text="{i:Tr store.method.xrocket}"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                                        <TextBlock Classes="flabel" VerticalAlignment="Center" Text="{i:Tr sms.total_caps}"/>
+                                        <TextBlock Grid.Column="1" Classes="display" FontSize="34" Text="{Binding Sms.PriceText}"/>
+                                    </Grid>
+                                    <Button Classes="pb primary" Height="48" HorizontalAlignment="Stretch" IsEnabled="{Binding Sms.CanPay}" Command="{Binding Sms.PayCommand}">
+                                        <TextBlock Text="{Binding Sms.PayButtonText}"/>
+                                    </Button>
+                                    <Border Classes="notice" Classes.danger="{Binding Sms.Status.IsError}" Classes.warning="{Binding Sms.Status.IsWarning}" IsVisible="{Binding Sms.Status.HasText}">
+                                        <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Sms.Status.Text}"/>
+                                    </Border>
+                                    <TextBlock Classes="mono" FontSize="11" LineHeight="17" TextWrapping="Wrap" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.fineprint}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===================== 2. Waiting for the payment ===================== -->
+            <Border Classes="pcard" Width="640" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Sms.IsPayingScreen}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="30,18">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="title" FontSize="28" Text="{i:Tr sms.title_caps}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="pb icon" Command="{Binding Sms.CloseCommand}">
+                                <c:Icon Data="{StaticResource IcoClose}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="30,26,30,28" Spacing="16">
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding Sms.PayingTitle}"/>
+                        <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3"/>
+                        <TextBlock Classes="mono" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{StaticResource PbTextBrush}" Text="{i:Tr sms.paying.hint}"/>
+                        <Button Classes="pb outline" HorizontalAlignment="Left" Command="{Binding Sms.OpenPayPageCommand}">
+                            <StackPanel>
+                                <c:Icon Data="{StaticResource IcoExternal}"/>
+                                <TextBlock Text="{i:Tr store.open_payment}"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===================== 3. The number, then the code ===================== -->
+            <Border Classes="pcard" Width="760" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Sms.IsNumberScreen}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,0,0,1" Padding="30,18">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="title" FontSize="28" Text="{i:Tr sms.title_caps}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="pb icon" Command="{Binding Sms.CloseCommand}">
+                                <c:Icon Data="{StaticResource IcoClose}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Margin="30,24,30,28" Spacing="18">
+                        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                            <Panel Width="34" Height="34">
+                                <Image Source="/Assets/Sms/claude.png" IsVisible="{Binding Sms.NumberIsClaude}"/>
+                                <Image Source="/Assets/Sms/openai.png" IsVisible="{Binding Sms.NumberIsOpenAI}"/>
+                            </Panel>
+                            <TextBlock Classes="mono" FontSize="13.5" VerticalAlignment="Center" Text="{Binding Sms.NumberLine}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+                            <c:FlagImage CountryCode="US" Width="40" Height="30" VerticalAlignment="Center"/>
+                            <TextBlock FontFamily="{StaticResource PbMonoFont}" FontSize="40" FontWeight="Medium" VerticalAlignment="Center" Text="{Binding Sms.PhoneText}"/>
+                            <Button Classes="pb icon" VerticalAlignment="Center" IsVisible="{Binding Sms.HasPhone}" Command="{Binding Sms.CopyNumberCommand}" ToolTip.Tip="{i:Tr sms.copy}">
+                                <c:Icon Data="{StaticResource IcoCopy}"/>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- waiting -->
+                        <StackPanel Spacing="14" IsVisible="{Binding Sms.IsWaitingCode}">
+                            <Border Classes="box">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <Border Width="82" Height="82" CornerRadius="41" BorderThickness="5" BorderBrush="{StaticResource PbAccentBrush}" Margin="0,0,20,0">
+                                        <TextBlock FontFamily="{StaticResource PbMonoFont}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Sms.TimerText}"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                        <TextBlock FontSize="17" FontWeight="SemiBold" Text="{Binding Sms.WaitTitle}"/>
+                                        <TextBlock Classes="mono" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{StaticResource PbTextBrush}" Text="{Binding Sms.WaitHint}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Grid ColumnDefinitions="*,12,*,12,*">
+                                <Border Grid.Column="0" Classes="step"><StackPanel Spacing="2"><TextBlock Classes="display" FontSize="20" Foreground="#9DB3FF" Text="1"/><TextBlock Classes="mono" FontSize="12.5" TextWrapping="Wrap" Text="{i:Tr sms.step1}"/></StackPanel></Border>
+                                <Border Grid.Column="2" Classes="step"><StackPanel Spacing="2"><TextBlock Classes="display" FontSize="20" Foreground="#9DB3FF" Text="2"/><TextBlock Classes="mono" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Sms.Step2Text}"/></StackPanel></Border>
+                                <Border Grid.Column="4" Classes="step"><StackPanel Spacing="2"><TextBlock Classes="display" FontSize="20" Foreground="#9DB3FF" Text="3"/><TextBlock Classes="mono" FontSize="12.5" TextWrapping="Wrap" Text="{i:Tr sms.step3}"/></StackPanel></Border>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="mono" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.can_close}"/>
+                                <Button Grid.Column="1" Classes="pb outline" Margin="14,0,0,0" IsEnabled="{Binding Sms.CanCancel}" Command="{Binding Sms.CancelNumberCommand}"
+                                        ToolTip.Tip="{i:Tr sms.err.too_early}">
+                                    <TextBlock Text="{Binding Sms.CancelText}"/>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- the code -->
+                        <StackPanel Spacing="14" IsVisible="{Binding Sms.HasCode}">
+                            <Border Background="#0F2A24" BorderBrush="#4D34D399" BorderThickness="1" CornerRadius="6" Padding="24,22">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="mono" FontSize="13" HorizontalAlignment="Center" Foreground="#34D399" Text="{i:Tr sms.code_caps}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="18" HorizontalAlignment="Center">
+                                        <TextBlock FontFamily="{StaticResource PbMonoFont}" FontSize="60" FontWeight="SemiBold" LetterSpacing="8" Text="{Binding Sms.CodeText}"/>
+                                        <Button Classes="pb icon" VerticalAlignment="Center" Command="{Binding Sms.CopyCodeCommand}" ToolTip.Tip="{i:Tr sms.copy}">
+                                            <c:Icon Data="{StaticResource IcoCopy}"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Classes="mono" FontSize="12.5" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center"
+                                               Foreground="{StaticResource PbMutedBrush}" IsVisible="{Binding Sms.HasMessage}" Text="{Binding Sms.MessageText}"/>
+                                </StackPanel>
+                            </Border>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="mono" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr sms.more_code}"/>
+                                <Button Grid.Column="1" Classes="pb primary" Margin="14,0,0,0" Command="{Binding Sms.CloseCommand}">
+                                    <TextBlock Text="{i:Tr sms.done}"/>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- no code: cancelled and refunded -->
+                        <StackPanel Spacing="14" IsVisible="{Binding Sms.IsClosedWithoutCode}">
+                            <Border Background="#1A1708" BorderBrush="#80FBBF24" BorderThickness="1" CornerRadius="6" Padding="24,20">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <TextBlock Classes="display" FontSize="30" Margin="0,0,18,0" Text="{Binding Sms.RefundAmount}"/>
+                                    <StackPanel Grid.Column="1" Spacing="6">
+                                        <TextBlock FontSize="17" FontWeight="SemiBold" Text="{i:Tr sms.refund_title}"/>
+                                        <TextBlock Classes="mono" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{StaticResource PbTextBrush}" Text="{Binding Sms.RefundText}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                                <Button Classes="pb outline" Command="{Binding Sms.CloseCommand}"><TextBlock Text="{i:Tr sms.close}"/></Button>
+                                <Button Classes="pb primary" Command="{Binding Sms.AnotherCommand}"><TextBlock Text="{i:Tr sms.another}"/></Button>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Classes="notice" Classes.success="{Binding Sms.Status.IsSuccess}" Classes.warning="{Binding Sms.Status.IsWarning}"
+                                Classes.danger="{Binding Sms.Status.IsError}" IsVisible="{Binding Sms.Status.HasText}">
+                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Sms.Status.Text}"/>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Panel>
+    </Border>
+</UserControl>

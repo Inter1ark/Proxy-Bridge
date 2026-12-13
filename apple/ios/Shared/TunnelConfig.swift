@@ -36,6 +36,11 @@ struct TunnelConfig: Codable {
     var udpMode: String = "auto"      // auto | block | direct
     var dnsViaProxy: Bool = true
     var nextId: Int = 1
+    /// Proxy list sync with the other devices of the key (AppState.syncProxies): when each proxy was last
+    /// changed on this phone (url -> ISO UTC) and the deleted proxies the server has not taken yet.
+    /// Optional, so a config saved by an older version still decodes.
+    var syncStamps: [String: String]?
+    var syncDeleted: [String: String]?
 
     static let providerKey = "config"
 

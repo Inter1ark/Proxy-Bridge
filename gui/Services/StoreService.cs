@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -99,6 +100,43 @@ public sealed class StoreOrderStatus
     public int AmountRub { get; init; }
     public bool Refunded { get; init; }
     public StoreProxyInfo? Proxy { get; init; }
+    /// <summary>The number of an SMS order (product "sms"), once bought.</summary>
+    public SmsNumberInfo? Sms { get; init; }
+}
+
+/// <summary>Numbers for SMS codes (owner, 13.12): one service (Claude, ChatGPT) and its number kinds.</summary>
+public sealed class SmsServiceInfo
+{
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Maker { get; init; } = "";
+    public List<SmsTypeInfo> Types { get; init; } = new();
+}
+
+public sealed class SmsTypeInfo
+{
+    public string Id { get; init; } = "";          // sim | virtual
+    public string Title { get; init; } = "";
+    public string TitleEn { get; init; } = "";
+    public bool Available { get; init; }
+    public int PriceRub { get; init; }
+}
+
+public sealed class SmsNumberInfo
+{
+    public int Id { get; init; }
+    public string Service { get; init; } = "";
+    public string ServiceTitle { get; init; } = "";
+    public string Type { get; init; } = "";
+    public string Phone { get; init; } = "";
+    public string Status { get; init; } = "";      // pending | waiting | received | canceled | expired | failed
+    public List<string> Codes { get; init; } = new();
+    public string Message { get; init; } = "";
+    public DateTime? ExpiresAt { get; init; }
+    public bool CanCancel { get; init; }
+    public bool Refunded { get; init; }
+    public int AmountRub { get; init; }
+    public bool IsLive => Status is "pending" or "waiting" || (Status == "received" && ExpiresAt is { } e && e > DateTime.UtcNow.AddMinutes(-10));
 }
 
 /// <summary>
@@ -326,7 +364,66 @@ public sealed class StoreService
             State = Str(j["state"]),
             AmountRub = Int(j["amount_rub"]),
             Refunded = Bool(j["refunded"]),
-            Proxy = j["proxy"] is JsonObject p ? Proxy(p) : null
+            Proxy = j["proxy"] is JsonObject p ? Proxy(p) : null,
+            Sms = j["sms"] is JsonObject n ? SmsNumber(n) : null
+        };
+    }
+
+    // ---------------------------------------------------------------- numbers for SMS codes
+
+    public async Task<List<SmsServiceInfo>> GetSmsCatalogAsync(CancellationToken ct = default)
+    {
+        var j = await PostAsync("/sms/catalog", new JsonObject(), ct).ConfigureAwait(false);
+        var list = new List<SmsServiceInfo>();
+        if (j["sms"]?["services"] is JsonArray a)
+        {
+            foreach (var n in a)
+            {
+                if (n is not JsonObject o) continue;
+                var types = new List<SmsTypeInfo>();
+                if (o["types"] is JsonArray ta)
+                    foreach (var tn in ta)
+                        if (tn is JsonObject t)
+                            types.Add(new SmsTypeInfo
+                            {
+                                Id = Str(t["id"]), Title = Str(t["title"]), TitleEn = Str(t["title_en"]),
+                                Available = Bool(t["available"]), PriceRub = Int(t["price_rub"])
+                            });
+                list.Add(new SmsServiceInfo { Id = Str(o["id"]), Title = Str(o["title"]), Maker = Str(o["maker"]), Types = types });
+            }
+        }
+        return list;
+    }
+
+    public async Task<List<SmsNumberInfo>> GetSmsNumbersAsync(CancellationToken ct = default)
+    {
+        var j = await PostAsync("/sms/list", new JsonObject(), ct).ConfigureAwait(false);
+        var list = new List<SmsNumberInfo>();
+        if (j["numbers"] is JsonArray a)
+            foreach (var n in a)
+                if (n is JsonObject o) list.Add(SmsNumber(o));
+        return list;
+    }
+
+    public async Task<SmsNumberInfo?> CancelSmsAsync(int id, CancellationToken ct = default)
+    {
+        var j = await PostAsync("/sms/cancel", new JsonObject { ["id"] = id }, ct).ConfigureAwait(false);
+        return j["number"] is JsonObject o ? SmsNumber(o) : null;
+    }
+
+    private static SmsNumberInfo SmsNumber(JsonObject o)
+    {
+        var codes = new List<string>();
+        if (o["codes"] is JsonArray a)
+            foreach (var c in a)
+                if (c is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0) codes.Add(s);
+        DateTime? exp = DateTime.TryParse(Str(o["expires_at"]), CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var e) ? e : null;
+        return new SmsNumberInfo
+        {
+            Id = Int(o["id"]), Service = Str(o["service"]), ServiceTitle = Str(o["service_title"]), Type = Str(o["type"]),
+            Phone = Str(o["phone"]), Status = Str(o["status"]), Codes = codes, Message = Str(o["message"]),
+            ExpiresAt = exp, CanCancel = Bool(o["can_cancel"]), Refunded = Bool(o["refunded"]), AmountRub = Int(o["amount_rub"])
         };
     }
 

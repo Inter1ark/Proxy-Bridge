@@ -52,6 +52,10 @@ public class AppConfig
     public Dictionary<string, string> ProxySources { get; set; } = new();
     /// <summary>Provider id -> API key, protected (see ProviderKeyStore).</summary>
     public Dictionary<string, string> ProviderKeys { get; set; } = new();
+    /// <summary>Proxy list sync with the other devices of the key: when each proxy was last changed here (ISO UTC).</summary>
+    public Dictionary<string, string> ProxySyncStamps { get; set; } = new();
+    /// <summary>Proxies deleted here and not yet sent to the server (proxy -> ISO UTC of the deletion).</summary>
+    public Dictionary<string, string> ProxySyncDeleted { get; set; } = new();
 
     // License cache (see Services/LicenseService.cs and docs/LICENSE_API.md)
     public string LicenseKey { get; set; } = "";
@@ -64,6 +68,9 @@ public class AppConfig
     public string LicenseHwid { get; set; } = "";
     /// <summary>The key the server reported as expired: kept so the activation window can offer to renew it.</summary>
     public string LicenseExpiredKey { get; set; } = "";
+    /// <summary>Device limit of the key and how many devices use it, from the last server check (0 = unknown).</summary>
+    public int LicenseMaxDevices { get; set; }
+    public int LicenseActivatedDevices { get; set; }
 }
 
 /// <summary>Per-application proxy assignment used by Split Tunnel (Apps page).</summary>

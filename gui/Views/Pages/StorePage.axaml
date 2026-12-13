@@ -71,7 +71,7 @@
     <Grid ColumnDefinitions="*,430">
 
         <!-- ===================== My purchases ===================== -->
-        <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto,Auto">
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="28,20,20,14">
                 <StackPanel Spacing="4">
                     <TextBlock Classes="title" FontSize="28" LineHeight="34" Text="{i:Tr store.title_caps}"/>
@@ -181,6 +181,34 @@
                     Classes.danger="{Binding Store.ListStatus.IsError}"
                     IsVisible="{Binding Store.ListStatus.HasText}">
                 <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Store.ListStatus.Text}"/>
+            </Border>
+
+            <!-- numbers for SMS codes: the way into the window (owner, 13.12) -->
+            <Border Grid.Row="3" Margin="28,0,20,20" Padding="22,18" CornerRadius="5" BorderThickness="1" BorderBrush="#8C2F5BFF">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Color="#292F5BFF" Offset="0"/>
+                        <GradientStop Color="#082F5BFF" Offset="0.7"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="-10" VerticalAlignment="Center" Margin="0,0,18,0">
+                        <Image Source="/Assets/Sms/claude.png" Width="42" Height="42"/>
+                        <Image Source="/Assets/Sms/openai.png" Width="42" Height="42"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Classes="name" FontSize="20" Text="{i:Tr sms.entry_title_caps}"/>
+                            <Border Background="{StaticResource PbAccentBrush}" CornerRadius="3" Padding="6,1" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource PbMonoFont}" FontSize="10.5" Foreground="White" Text="NEW"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Classes="mono" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Text="{i:Tr sms.entry_text}"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="pb primary" Margin="18,0,0,0" VerticalAlignment="Center" Command="{Binding Sms.OpenCommand}">
+                        <TextBlock Text="{i:Tr sms.entry_button}"/>
+                    </Button>
+                </Grid>
             </Border>
         </Grid>
 
@@ -407,7 +435,7 @@
                             <!-- payment method -->
                             <TextBlock Classes="flabel" Text="{i:Tr store.method}"/>
                             <Border Classes="segmented">
-                                <Grid ColumnDefinitions="*,*">
+                                <Grid ColumnDefinitions="*,*,*">
                                     <Button Grid.Column="0" Classes="seg opt" Classes.active="{Binding Store.IsCard}"
                                             Command="{Binding Store.SetMethodCommand}" CommandParameter="yookassa">
                                         <TextBlock Text="{i:Tr store.method.card}"/>
@@ -415,6 +443,10 @@
                                     <Button Grid.Column="1" Classes="seg opt" Classes.active="{Binding Store.IsCrypto}"
                                             Command="{Binding Store.SetMethodCommand}" CommandParameter="cryptobot">
                                         <TextBlock Text="{i:Tr store.method.crypto}"/>
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="seg opt" Classes.active="{Binding Store.IsXRocket}"
+                                            Command="{Binding Store.SetMethodCommand}" CommandParameter="xrocket">
+                                        <TextBlock Text="{i:Tr store.method.xrocket}"/>
                                     </Button>
                                 </Grid>
                             </Border>
