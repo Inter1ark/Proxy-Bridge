@@ -70,6 +70,15 @@
     <string name="pb_license_err_device_limit">Ключ уже активирован на максимальном числе устройств.</string>
     <string name="pb_license_err_revoked">Ключ отозван.</string>
     <string name="pb_license_err_network">Нет связи с сервером. Проверь интернет и попробуй ещё раз.</string>
+    <string name="pb_trial_offer">Попробовать 1 день бесплатно</string>
+    <string name="pb_trial_note">Ключ на сутки сразу заработает на этом телефоне и придёт на почту. Без оплаты и без карты, один раз на устройство.</string>
+    <string name="pb_trial_start">Начать пробный день</string>
+    <string name="pb_trial_back">У меня есть ключ</string>
+    <string name="pb_license_err_bad_email">Проверь адрес почты, например name@mail.ru.</string>
+    <string name="pb_license_err_trial_used">На этом устройстве пробный день уже был. Ключ можно купить на proxybridge.org.</string>
+    <string name="pb_license_err_trial_used_email">На эту почту пробный день уже выдавался.</string>
+    <string name="pb_license_err_too_many_trials">С этого интернет-адреса сегодня уже брали пробные ключи. Попробуй завтра или купи ключ.</string>
+    <string name="pb_license_err_trial_disabled">Пробный день сейчас недоступен.</string>
     <string name="pb_license_err_other">Не удалось активировать: %1$s</string>
     <string name="pb_settings_about">О программе</string>
     <string name="pb_version_fmt">ProxyBridge %1$s, ядро %2$s</string>

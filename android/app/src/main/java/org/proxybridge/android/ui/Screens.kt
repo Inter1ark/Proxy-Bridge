@@ -360,10 +360,12 @@ fun flag(cc: String): String {
 @Composable
 fun SettingsScreen(
     config: AppConfig, appVersion: String, coreVersion: String,
-    licenseBusy: Boolean, licenseNote: String, onActivate: (String) -> Unit, onDeactivate: () -> Unit, onLogs: () -> Unit,
+    licenseBusy: Boolean, licenseNote: String, onActivate: (String) -> Unit, onTrial: (String) -> Unit, onDeactivate: () -> Unit, onLogs: () -> Unit,
     onLanguage: (String) -> Unit, updateBusy: Boolean, updateNote: String, onCheckUpdate: () -> Unit, onDownloadUpdate: () -> Unit,
 ) {
     var key by remember { mutableStateOf(config.license.key) }
+    var trialMode by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item {
             Text(stringResource(R.string.pb_settings_title).uppercase(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
@@ -411,9 +413,19 @@ fun SettingsScreen(
                     Text(l.key, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 4.dp))
                     OutlinedButton(onClick = onDeactivate, enabled = !licenseBusy, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.pb_license_deactivate)) }
                 } else {
-                    Text(stringResource(R.string.pb_license_none), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(key, { key = it.uppercase() }, placeholder = { Text(stringResource(R.string.pb_license_key_hint), color = Pb.muted) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                    Button(onClick = { onActivate(key) }, enabled = !licenseBusy && key.length >= 10, modifier = Modifier.padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Pb.blue)) { Text(stringResource(R.string.pb_license_activate)) }
+                    if (!trialMode) {
+                        Text(stringResource(R.string.pb_license_none), style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(key, { key = it.uppercase() }, placeholder = { Text(stringResource(R.string.pb_license_key_hint), color = Pb.muted) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        Button(onClick = { onActivate(key) }, enabled = !licenseBusy && key.length >= 10, modifier = Modifier.padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Pb.blue)) { Text(stringResource(R.string.pb_license_activate)) }
+                        OutlinedButton(onClick = { trialMode = true }, enabled = !licenseBusy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.pb_trial_offer)) }
+                    } else {
+                        Text(stringResource(R.string.pb_trial_note), style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(email, { email = it.trim() }, placeholder = { Text("name@mail.ru", color = Pb.muted) }, singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        Button(onClick = { onTrial(email) }, enabled = !licenseBusy && email.contains('@'), modifier = Modifier.padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Pb.blue)) { Text(stringResource(R.string.pb_trial_start)) }
+                        TextButton(onClick = { trialMode = false }, enabled = !licenseBusy, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(stringResource(R.string.pb_trial_back)) }
+                    }
                 }
                 if (licenseNote.isNotBlank()) Text(licenseNote, color = Pb.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             }

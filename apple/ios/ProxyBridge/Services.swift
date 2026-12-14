@@ -114,6 +114,17 @@ enum LicenseAPI {
     static func activate(_ key: String) async -> Outcome { await call("activate", key) }
     static func verify(_ key: String) async -> Outcome { await call("verify", key) }
 
+    /// Free trial day (POST /api/license/trial): the server issues a key for the email, binds it to this phone and mails it.
+    static func trial(_ email: String) async -> (Outcome, String) {
+        let body: [String: Any] = ["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "hwid": hwid, "app_version": appVersion,
+                                   "platform": "ios", "os": "iOS " + UIDevice.current.systemVersion, "model": deviceModel]
+        guard let (code, json) = await post("/api/license/trial", body) else { return (.error("network"), "") }
+        if code == 200, json["ok"] as? Bool == true, let key = json["key"] as? String, key.hasPrefix("PB-") {
+            return (.ok(plan: json["plan"] as? String ?? "trial", expiresAt: json["expires_at"] as? String ?? ""), key)
+        }
+        return (.error((json["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "other"), "")
+    }
+
     static func deactivate(_ key: String) async {
         _ = await post("/api/license/deactivate", ["key": key, "hwid": hwid])
     }
@@ -161,6 +172,11 @@ enum LicenseAPI {
         case "device_limit": return tr("Ключ уже активирован на максимальном числе устройств.", "The key is already active on the maximum number of devices.")
         case "revoked": return tr("Ключ отозван.", "The key was revoked.")
         case "network": return tr("Нет связи с сервером. Проверь интернет и попробуй ещё раз.", "No connection to the server. Check the internet and try again.")
+        case "bad_email": return tr("Проверь адрес почты, например name@mail.ru.", "Check the email address, for example name@mail.com.")
+        case "trial_used": return tr("На этом устройстве пробный день уже был. Ключ можно купить на proxybridge.org.", "This device has already had a trial day. You can buy a key at proxybridge.org.")
+        case "trial_used_email": return tr("На эту почту пробный день уже выдавался.", "This email has already had a trial day.")
+        case "too_many_trials": return tr("С этого интернет-адреса сегодня уже брали пробные ключи. Попробуй завтра или купи ключ.", "Trial keys were already taken from this network today. Try tomorrow or buy a key.")
+        case "trial_disabled": return tr("Пробный день сейчас недоступен.", "The trial day is not available right now.")
         default: return tr("Не удалось активировать: ", "Activation failed: ") + code
         }
     }

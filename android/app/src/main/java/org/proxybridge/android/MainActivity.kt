@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                             0 -> HomeScreen(config, state, homeHint, onConnect = { toggle(config.routesSomething(), licensed) }, onAddApp = { picker = true }, onUpdate = { openUpdate() })
                             1 -> ProxiesScreen(config, checking, onCheck = { check(it) }, onCheckAll = { config.proxies.forEach { check(it) } })
                             else -> SettingsScreen(config, versionName(), Pbmobile.coreVersion(), licenseBusy, licenseNote,
-                                onActivate = { activate(it) }, onDeactivate = { deactivate() }, onLogs = { logs = true },
+                                onActivate = { activate(it) }, onTrial = { startTrial(it) }, onDeactivate = { deactivate() }, onLogs = { logs = true },
                                 onLanguage = { lang -> if (lang != config.language) { ConfigStore.update { it.copy(language = lang) }; recreate() } },
                                 updateBusy = updateBusy, updateNote = updateNote, onCheckUpdate = { checkUpdateInBackground(manual = true) }, onDownloadUpdate = { openUpdate() })
                         }
@@ -230,6 +230,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startTrial(email: String) {
+        val e = email.trim()
+        if (!Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(e)) { licenseNote = getString(R.string.pb_license_err_bad_email); return }
+        licenseBusy = true; licenseNote = ""
+        lifecycleScope.launch {
+            val (r, key) = LicenseApi.trial(this@MainActivity, e, versionName())
+            when (r) {
+                is LicenseApi.Result.Ok -> {
+                    ConfigStore.update {
+                        it.copy(license = LicenseState(key, r.plan, r.expiresAt, System.currentTimeMillis(), LicenseApi.hwid(this@MainActivity)))
+                    }
+                    ProxySync.run(applicationContext, versionName())
+                }
+                is LicenseApi.Result.Error -> licenseNote = licenseError(r.code)
+            }
+            licenseBusy = false
+        }
+    }
+
     private fun deactivate() {
         licenseBusy = true
         lifecycleScope.launch {
@@ -284,6 +303,11 @@ class MainActivity : ComponentActivity() {
         "device_limit" -> getString(R.string.pb_license_err_device_limit)
         "revoked" -> getString(R.string.pb_license_err_revoked)
         "network" -> getString(R.string.pb_license_err_network)
+        "bad_email" -> getString(R.string.pb_license_err_bad_email)
+        "trial_used" -> getString(R.string.pb_license_err_trial_used)
+        "trial_used_email" -> getString(R.string.pb_license_err_trial_used_email)
+        "too_many_trials" -> getString(R.string.pb_license_err_too_many_trials)
+        "trial_disabled" -> getString(R.string.pb_license_err_trial_disabled)
         else -> getString(R.string.pb_license_err_other, code)
     }
 

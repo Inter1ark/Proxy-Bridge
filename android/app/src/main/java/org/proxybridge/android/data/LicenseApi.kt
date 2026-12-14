@@ -41,6 +41,26 @@ object LicenseApi {
     suspend fun activate(context: Context, key: String, version: String) = call(context, "activate", key, version)
     suspend fun verify(context: Context, key: String, version: String) = call(context, "verify", key, version)
 
+    /** Free trial day (POST /api/license/trial): the server issues a key for the email, binds it to this phone and mails it. */
+    suspend fun trial(context: Context, email: String, version: String): Pair<Result, String> = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().put("email", email.trim()).put("hwid", hwid(context)).put("app_version", version)
+                .put("platform", "android")
+                .put("os", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                .put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(64))
+                .toString()
+            val (status, json) = post("$BASE/api/license/trial", body)
+            val key = json.optString("key")
+            if (status == 200 && json.optBoolean("ok") && key.startsWith("PB-")) {
+                Result.Ok(json.optString("plan"), json.optString("expires_at").takeIf { it != "null" } ?: "") to key
+            } else {
+                Result.Error(json.optString("error").ifBlank { "other" }) to ""
+            }
+        } catch (_: Exception) {
+            Result.Error("network") to ""
+        }
+    }
+
     suspend fun deactivate(context: Context, key: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val body = JSONObject().put("key", key).put("hwid", hwid(context)).toString()

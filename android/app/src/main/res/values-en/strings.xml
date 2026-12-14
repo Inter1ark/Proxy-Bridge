@@ -70,6 +70,15 @@
     <string name="pb_license_err_device_limit">The key is already active on the maximum number of devices.</string>
     <string name="pb_license_err_revoked">The key was revoked.</string>
     <string name="pb_license_err_network">Cannot reach the server. Check the internet connection and try again.</string>
+    <string name="pb_trial_offer">Try 1 day free</string>
+    <string name="pb_trial_note">A one-day key starts working on this phone at once and is sent to your email. No payment, no card, once per device.</string>
+    <string name="pb_trial_start">Start the trial day</string>
+    <string name="pb_trial_back">I have a key</string>
+    <string name="pb_license_err_bad_email">Check the email address, for example name@mail.com.</string>
+    <string name="pb_license_err_trial_used">This device has already had a trial day. You can buy a key at proxybridge.org.</string>
+    <string name="pb_license_err_trial_used_email">This email has already had a trial day.</string>
+    <string name="pb_license_err_too_many_trials">Trial keys were already taken from this network today. Try tomorrow or buy a key.</string>
+    <string name="pb_license_err_trial_disabled">The trial day is not available right now.</string>
     <string name="pb_license_err_other">Activation failed: %1$s</string>
     <string name="pb_settings_about">About</string>
     <string name="pb_version_fmt">ProxyBridge %1$s, core %2$s</string>

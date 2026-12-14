@@ -106,6 +106,8 @@ struct RootView: View {
 struct ActivationView: View {
     @EnvironmentObject var state: AppState
     @State private var key = ""
+    @State private var trialMode = false
+    @State private var email = ""
 
     var body: some View {
         ZStack {
@@ -149,6 +151,30 @@ struct ActivationView: View {
                     .disabled(state.licenseBusy || key.trimmingCharacters(in: .whitespaces).isEmpty)
                     Button(tr("Купить ключ на proxybridge.org", "Buy a key at proxybridge.org")) { openURL(siteURL + "/#pricing") }
                         .buttonStyle(SecondaryButtonStyle())
+                    if !trialMode {
+                        Button(tr("Попробовать 1 день бесплатно", "Try 1 day free")) { trialMode = true; state.licenseNote = nil }
+                            .buttonStyle(SecondaryButtonStyle())
+                    } else {
+                        Text(tr("Ключ на сутки сразу заработает на этом телефоне и придёт на почту. Без оплаты и без карты, один раз на устройство.",
+                                "A one-day key starts working on this phone at once and is sent to your email. No payment, no card, once per device."))
+                            .font(.system(size: 14)).foregroundColor(.pbMuted)
+                        TextField("name@mail.ru", text: $email)
+                            .font(.system(size: 17))
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.pbSurface))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.pbLine, lineWidth: 1))
+                            .foregroundColor(.pbText)
+                        Button {
+                            Task { await state.startTrial(email) }
+                        } label: {
+                            if state.licenseBusy { ProgressView().tint(.white) } else { Text(tr("Начать пробный день", "Start the trial day")) }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(state.licenseBusy || !email.contains("@"))
+                    }
                 }
                 .padding(24)
             }

@@ -112,6 +112,17 @@ public static class DeviceInfo
     };
 }
 
+/// <summary>POST /api/license/trial: a free trial day for this device, the key is mailed to the email.</summary>
+public class LicenseTrialRequest
+{
+    [JsonPropertyName("email")] public string Email { get; set; } = "";
+    [JsonPropertyName("hwid")] public string Hwid { get; set; } = "";
+    [JsonPropertyName("app_version")] public string AppVersion { get; set; } = "";
+    [JsonPropertyName("platform")] public string Platform { get; set; } = DeviceInfo.Platform;
+    [JsonPropertyName("os")] public string Os { get; set; } = DeviceInfo.Os;
+    [JsonPropertyName("model")] public string Model { get; set; } = DeviceInfo.Model;
+}
+
 public class LicenseDeactivateRequest
 {
     [JsonPropertyName("key")] public string Key { get; set; } = "";
@@ -126,11 +137,13 @@ public class LicenseApiResponse
     [JsonPropertyName("expires_at")] public string? ExpiresAt { get; set; }
     [JsonPropertyName("activated_devices")] public int? ActivatedDevices { get; set; }
     [JsonPropertyName("max_devices")] public int? MaxDevices { get; set; }
+    [JsonPropertyName("key")] public string? Key { get; set; }
 }
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(LicenseActivateRequest))]
 [JsonSerializable(typeof(LicenseDeactivateRequest))]
+[JsonSerializable(typeof(LicenseTrialRequest))]
 [JsonSerializable(typeof(LicenseApiResponse))]
 internal partial class LicenseJsonContext : JsonSerializerContext
 {
@@ -283,6 +296,44 @@ public class LicenseService
         if (result.Ok)
             SaveLicense(normalized, result);
         return result;
+    }
+
+    /// <summary>
+    /// Free trial day: the server issues a key for the email, binds it to this device and mails it.
+    /// On success the key is saved like after an activation; Key holds it for the caller.
+    /// </summary>
+    public async Task<(LicenseResult Result, string Key)> StartTrialAsync(string email)
+    {
+        try
+        {
+            var body = JsonSerializer.Serialize(
+                new LicenseTrialRequest { Email = (email ?? "").Trim(), Hwid = GetHwid(), AppVersion = AppVersion },
+                LicenseJsonContext.Default.LicenseTrialRequest);
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await Http.PostAsync(ApiBase + "/trial", content);
+            var text = await response.Content.ReadAsStringAsync();
+            LicenseApiResponse? api = null;
+            try { api = JsonSerializer.Deserialize(text, LicenseJsonContext.Default.LicenseApiResponse); }
+            catch { /* non-JSON body: a network problem */ }
+            if (api == null) return (Fail("network"), "");
+            var key = NormalizeKey(api.Key ?? "");
+            if (!api.Ok || !IsValidKeyFormat(key))
+                return (Fail(string.IsNullOrWhiteSpace(api.Error) ? "server" : api.Error!), "");
+            var result = new LicenseResult
+            {
+                Ok = true,
+                Plan = api.Plan ?? "trial",
+                ExpiresAt = ParseIso(api.ExpiresAt),
+                ActivatedDevices = api.ActivatedDevices ?? 1,
+                MaxDevices = api.MaxDevices ?? 0
+            };
+            SaveLicense(key, result);
+            return (result, key);
+        }
+        catch (Exception)
+        {
+            return (Fail("network"), "");
+        }
     }
 
     /// <summary>
@@ -587,6 +638,7 @@ public class LicenseService
     public static string ErrorToKey(string? code) => code switch
     {
         "not_found" or "expired" or "device_limit" or "revoked" or "not_activated" or "bad_request" or "network"
+            or "bad_email" or "trial_used" or "trial_used_email" or "too_many_trials" or "trial_disabled"
             => "license.err." + code,
         _ => "license.err.server"
     };

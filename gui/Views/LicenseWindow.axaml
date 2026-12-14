@@ -8,7 +8,7 @@
         x:CompileBindings="True"
         Title="{i:Tr license.window_title}"
         Icon="/Assets/logo.ico"
-        Width="580" Height="560"
+        Width="580" Height="600"
         CanResize="False"
         WindowStartupLocation="CenterScreen">
 
@@ -81,27 +81,64 @@
 
             <!-- key -->
             <StackPanel Grid.Row="2" Margin="30,22,30,18" Spacing="12" VerticalAlignment="Center">
-                <TextBlock Classes="label" FontSize="12" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr license.key_caps}"/>
-                <TextBox x:Name="KeyBox" Classes="key mono"
-                         Text="{Binding KeyText}"
-                         Watermark="PB-XXXX-XXXX-XXXX-XXXX"
-                         MaxLength="32"
-                         IsEnabled="{Binding IsNotBusy}"/>
-                <Button Classes="pb primary caps" Height="50" HorizontalAlignment="Stretch"
-                        Command="{Binding ActivateCommand}"
-                        IsEnabled="{Binding IsNotBusy}"
-                        IsDefault="True">
-                    <StackPanel>
-                        <Arc Classes="spin" Width="16" Height="16" StrokeThickness="2" Stroke="#FFFFFF"
-                             IsVisible="{Binding IsBusy}"/>
-                        <TextBlock Text="{i:Tr license.activate_caps}"/>
-                    </StackPanel>
-                </Button>
+                <StackPanel Spacing="12" IsVisible="{Binding IsKeyMode}">
+                    <TextBlock Classes="label" FontSize="12" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr license.key_caps}"/>
+                    <TextBox x:Name="KeyBox" Classes="key mono"
+                             Text="{Binding KeyText}"
+                             Watermark="PB-XXXX-XXXX-XXXX-XXXX"
+                             MaxLength="32"
+                             IsEnabled="{Binding IsNotBusy}"/>
+                    <Button Classes="pb primary caps" Height="50" HorizontalAlignment="Stretch"
+                            Command="{Binding ActivateCommand}"
+                            IsEnabled="{Binding IsNotBusy}"
+                            IsDefault="{Binding IsKeyMode}">
+                        <StackPanel>
+                            <Arc Classes="spin" Width="16" Height="16" StrokeThickness="2" Stroke="#FFFFFF"
+                                 IsVisible="{Binding IsBusy}"/>
+                            <TextBlock Text="{i:Tr license.activate_caps}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <!-- free trial day: email instead of a key -->
+                <StackPanel Spacing="12" IsVisible="{Binding IsTrialMode}">
+                    <TextBlock Classes="label" FontSize="12" Foreground="{StaticResource PbMutedBrush}" Text="{i:Tr license.trial_email_caps}"/>
+                    <TextBox x:Name="EmailBox" Classes="mono" FontSize="16" MinHeight="50"
+                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                             Text="{Binding EmailText}"
+                             Watermark="name@mail.ru"
+                             MaxLength="254"
+                             IsEnabled="{Binding IsNotBusy}"
+                             AutomationProperties.AutomationId="TrialEmail"/>
+                    <Button Classes="pb primary caps" Height="50" HorizontalAlignment="Stretch"
+                            Command="{Binding StartTrialCommand}"
+                            IsEnabled="{Binding IsNotBusy}"
+                            IsDefault="{Binding IsTrialMode}"
+                            AutomationProperties.AutomationId="TrialStart">
+                        <StackPanel>
+                            <Arc Classes="spin" Width="16" Height="16" StrokeThickness="2" Stroke="#FFFFFF"
+                                 IsVisible="{Binding IsBusy}"/>
+                            <TextBlock Text="{i:Tr license.trial_start_caps}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
                 <TextBlock Classes="mono" FontSize="12.5" TextAlignment="Center" HorizontalAlignment="Center" MinHeight="18"
                            TextWrapping="Wrap"
                            Classes.cyan="{Binding Status.IsSuccess}"
                            Classes.danger="{Binding Status.IsError}"
                            Text="{Binding Status.Text}"/>
+                <TextBlock Classes="mono" FontSize="11.5" LineHeight="17" TextAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{StaticResource PbMutedBrush}" IsVisible="{Binding IsTrialMode}"
+                           Text="{i:Tr license.trial_note}"/>
+                <Button Classes="pb link" HorizontalAlignment="Center" IsVisible="{Binding IsTrialMode}"
+                        Command="{Binding ShowKeyCommand}" IsEnabled="{Binding IsNotBusy}">
+                    <TextBlock Text="{i:Tr license.trial_back}" FontFamily="{StaticResource PbDisplayFont}" FontWeight="Medium" FontSize="14"/>
+                </Button>
+                <Button Classes="pb ghost caps" Height="42" HorizontalAlignment="Stretch"
+                        IsVisible="{Binding IsTrialOfferVisible}"
+                        Command="{Binding ShowTrialCommand}"
+                        AutomationProperties.AutomationId="TrialOffer">
+                    <TextBlock Text="{i:Tr license.trial_caps}"/>
+                </Button>
                 <Button Classes="pb ghost caps" Height="42" HorizontalAlignment="Stretch"
                         IsVisible="{Binding IsAddDeviceVisible}"
                         Command="{Binding AddDeviceCommand}">

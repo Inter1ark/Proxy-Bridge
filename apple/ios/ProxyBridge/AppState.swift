@@ -316,6 +316,27 @@ final class AppState: ObservableObject {
         licenseBusy = false
     }
 
+    func startTrial(_ email: String) async {
+        let e = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard e.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil else {
+            licenseNote = LicenseAPI.message("bad_email")
+            return
+        }
+        licenseBusy = true
+        licenseNote = nil
+        let (outcome, key) = await LicenseAPI.trial(e)
+        switch outcome {
+        case .ok(let plan, let exp):
+            storeLicense(LicenseState(key: key, plan: plan, expiresAt: exp, lastCheck: Date()))
+            licenseBusy = false
+            await syncProxies()
+            return
+        case .error(let code):
+            licenseNote = LicenseAPI.message(code)
+        }
+        licenseBusy = false
+    }
+
     func verifyLicense() async {
         guard !license.isEmpty else { return }
         switch await LicenseAPI.verify(license.key) {
