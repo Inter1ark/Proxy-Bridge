@@ -12,9 +12,7 @@ public class LicenseViewModel : ViewModelBase
     private readonly bool _autoVerify;
 
     private string _keyText = "";
-    private string _emailText = "";
     private bool _isBusy;
-    private bool _isTrialMode;
 
     /// <summary>Raised on the UI thread after a successful activation / verification.</summary>
     public event Action? Activated;
@@ -41,9 +39,6 @@ public class LicenseViewModel : ViewModelBase
         if (initialMessageKey == "license.err.expired") _isRenewVisible = true;
 
         ActivateCommand = new RelayCommand(async () => await ActivateAsync(), () => !_isBusy);
-        StartTrialCommand = new RelayCommand(async () => await StartTrialAsync(), () => !_isBusy);
-        ShowTrialCommand = new RelayCommand(() => { IsTrialMode = true; Status.Clear(); });
-        ShowKeyCommand = new RelayCommand(() => { IsTrialMode = false; Status.Clear(); });
         BuyCommand = new RelayCommand(OpenBuyPage);
         RenewCommand = new RelayCommand(OpenRenewPage);
         AddDeviceCommand = new RelayCommand(OpenAddDevicePage);
@@ -71,41 +66,11 @@ public class LicenseViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(IsNotBusy));
                 (ActivateCommand as RelayCommand)?.RaiseCanExecuteChanged();
-                (StartTrialCommand as RelayCommand)?.RaiseCanExecuteChanged();
             }
         }
     }
 
     public bool IsNotBusy => !_isBusy;
-
-    public string EmailText
-    {
-        get => _emailText;
-        set => SetProperty(ref _emailText, value ?? "");
-    }
-
-    /// <summary>The window asks for an email and starts a free trial day instead of taking a key.</summary>
-    public bool IsTrialMode
-    {
-        get => _isTrialMode;
-        set
-        {
-            if (SetProperty(ref _isTrialMode, value))
-            {
-                OnPropertyChanged(nameof(IsKeyMode));
-                OnPropertyChanged(nameof(IsTrialOfferVisible));
-            }
-        }
-    }
-
-    public bool IsKeyMode => !_isTrialMode;
-
-    /// <summary>"Try one day free" under the key field: not for a key that ended or ran out of devices.</summary>
-    public bool IsTrialOfferVisible => !_isTrialMode && !_isRenewVisible && !_isAddDeviceVisible;
-
-    public ICommand StartTrialCommand { get; }
-    public ICommand ShowTrialCommand { get; }
-    public ICommand ShowKeyCommand { get; }
 
     private bool _isRenewVisible;
 
@@ -113,7 +78,7 @@ public class LicenseViewModel : ViewModelBase
     public bool IsRenewVisible
     {
         get => _isRenewVisible;
-        set { if (SetProperty(ref _isRenewVisible, value)) OnPropertyChanged(nameof(IsTrialOfferVisible)); }
+        set => SetProperty(ref _isRenewVisible, value);
     }
 
     public ICommand RenewCommand { get; }
@@ -123,7 +88,7 @@ public class LicenseViewModel : ViewModelBase
     public bool IsAddDeviceVisible
     {
         get => _isAddDeviceVisible;
-        set { if (SetProperty(ref _isAddDeviceVisible, value)) OnPropertyChanged(nameof(IsTrialOfferVisible)); }
+        set => SetProperty(ref _isAddDeviceVisible, value);
     }
 
     public ICommand AddDeviceCommand { get; }
@@ -216,43 +181,6 @@ public class LicenseViewModel : ViewModelBase
         catch (Exception ex)
         {
             Debug.WriteLine($"[License] activate failed: {ex.Message}");
-            Status.Set(LicenseService.ErrorToKey("network"), StatusKind.Error);
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    private async Task StartTrialAsync()
-    {
-        if (IsBusy) return;
-        var email = (EmailText ?? "").Trim();
-        var at = email.IndexOf('@');
-        if (at < 1 || email.LastIndexOf('.') < at + 2 || email.EndsWith('.') || email.Contains(' '))
-        {
-            Status.Set("license.err.bad_email", StatusKind.Error);
-            return;
-        }
-        EmailText = email;
-
-        IsBusy = true;
-        Status.Set("license.msg.trial_starting");
-        try
-        {
-            var (result, key) = await _license.StartTrialAsync(email);
-            if (result.Ok)
-            {
-                KeyText = key;
-                Status.Set("license.msg.trial_started", StatusKind.Success);
-                Activated?.Invoke();
-                return;
-            }
-            Status.Set(LicenseService.ErrorToKey(result.Error), StatusKind.Error, result.Error);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[License] trial failed: {ex.Message}");
             Status.Set(LicenseService.ErrorToKey("network"), StatusKind.Error);
         }
         finally
