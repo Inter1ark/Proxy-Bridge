@@ -96,7 +96,7 @@ class PbVpnService : VpnService() {
                     }
                     "error" -> {
                         running = false
-                        TunnelState.set(TunnelState.Phase.Error, o.optString("message"))
+                        TunnelState.set(TunnelState.Phase.Error, tunnelError(o.optString("message")))
                         TunnelState.log("error: " + o.optString("message"))
                     }
                     else -> TunnelState.log("[status] $line")
@@ -110,6 +110,7 @@ class PbVpnService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopTunnel()
+                TunnelState.set(TunnelState.Phase.Off)
                 stopSelf()
             }
             ACTION_RELOAD -> {
@@ -142,7 +143,7 @@ class PbVpnService : VpnService() {
             .addDisallowedApplication(packageName)
         val pfd = builder.establish()
         if (pfd == null) {
-            fail("VPN not established: no consent or another VPN is active")
+            fail(getString(R.string.pb_err_no_vpn), "VPN not established: no consent or another VPN is active")
             return
         }
         tun = pfd
@@ -153,13 +154,23 @@ class PbVpnService : VpnService() {
             Pbmobile.start(fd.toLong(), request, callbacks)
             TunnelState.log("core ${Pbmobile.coreVersion()} started")
         } catch (e: Exception) {
-            fail("core start failed: ${e.message}")
+            fail(tunnelError(e.message), "core start failed: ${e.message}")
         }
     }
 
-    private fun fail(msg: String) {
+    /** A core error in the person's language; the original text is in the log. */
+    private fun tunnelError(raw: String?): String {
+        val t = (raw ?: "").lowercase()
+        return when {
+            "resolve" in t || "no such host" in t -> getString(R.string.pb_err_dns)
+            "unreachable" in t || "no route" in t -> getString(R.string.pb_err_offline)
+            else -> getString(R.string.pb_err_core)
+        }
+    }
+
+    private fun fail(msg: String, detail: String) {
         running = false
-        TunnelState.log(msg)
+        TunnelState.log(detail)
         TunnelState.set(TunnelState.Phase.Error, msg)
         try { tun?.close() } catch (_: Exception) {}
         tun = null
@@ -174,12 +185,15 @@ class PbVpnService : VpnService() {
         running = false
         try { tun?.close() } catch (_: Exception) {}
         tun = null
-        TunnelState.set(TunnelState.Phase.Off)
+        // the reason of a failure stays on screen until the next connect
+        if (TunnelState.state.value.phase != TunnelState.Phase.Error) TunnelState.set(TunnelState.Phase.Off)
         TunnelState.stats(0, 0)
     }
 
     override fun onRevoke() {
-        TunnelState.log("VPN revoked by the system")
+        // Android calls this when another VPN takes over or the person turns ours off in the system settings
+        TunnelState.log("VPN revoked by the system: another VPN took over or it was turned off in the settings")
+        TunnelState.set(TunnelState.Phase.Error, getString(R.string.pb_err_revoked))
         stopTunnel()
         super.onRevoke()
     }

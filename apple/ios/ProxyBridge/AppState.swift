@@ -47,6 +47,7 @@ final class AppState: ObservableObject {
     private func setup() async {
         await vpn.load()
         refreshStatus()
+        explainMissedStop()
         observer = NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshStatus() }
         }
@@ -72,6 +73,7 @@ final class AppState: ObservableObject {
             expectConnect = false
             sawConnecting = false
             message = nil
+            if old != .connected { Task { await checkAfterConnect() } }
         }
         if status == .disconnected && old != .disconnected {
             if expectConnect && sawConnecting {
@@ -87,6 +89,14 @@ final class AppState: ObservableObject {
 
     /// Shows why iOS stopped the tunnel (the extension's error comes back through the system).
     private func explainDisconnect(_ head: String) async {
+        // the extension writes the stop reason to the shared log just before it ends
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        if let stop = lastStop(), !stop.seen, let text = Self.stopText(stop.reason) {
+            markStopSeen(stop.line)
+            applog.add("disconnect explained by stop reason \(stop.reason)", now: true)
+            if status == .disconnected || status == .invalid { message = text }
+            return
+        }
         var reason = ""
         if let conn = vpn.connection {
             let err: Error? = await withCheckedContinuation { (c: CheckedContinuation<Error?, Never>) in
@@ -95,6 +105,7 @@ final class AppState: ObservableObject {
             if let e = err as NSError? {
                 let under = e.userInfo[NSUnderlyingErrorKey] as? NSError
                 reason = under?.localizedDescription ?? e.localizedDescription
+                if e.domain == NEVPNErrorDomain || e.domain == "NEVPNConnectionErrorDomain" { reason = "" } // iOS codes say nothing to a person
                 applog.add("disconnect error: \(e.domain) \(e.code) \(e.localizedDescription)" + (under.map { " / \($0.domain) \($0.code) \($0.localizedDescription)" } ?? ""), now: true)
             } else {
                 applog.add("disconnect without an error from the system", now: true)
@@ -102,6 +113,58 @@ final class AppState: ObservableObject {
         }
         message = head + (reason.isEmpty ? "" : " " + reason) + " " +
             tr("Подробности в Настройках, раздел «Журнал».", "Details: Settings, Log.")
+    }
+
+    /// The last "stop requested, reason N" line of the extension.
+    private func lastStop() -> (reason: Int, line: String, seen: Bool)? {
+        let mark = "stop requested, reason "
+        guard let line = SharedLog.tunnel.read().components(separatedBy: "\n").last(where: { $0.contains(mark) }),
+              let r = line.range(of: mark), let n = Int(line[r.upperBound...].trimmingCharacters(in: .whitespaces)) else { return nil }
+        return (n, line, UserDefaults.standard.string(forKey: "seenStop") == line)
+    }
+
+    private func markStopSeen(_ line: String) { UserDefaults.standard.set(line, forKey: "seenStop") }
+
+    /// The tunnel was stopped while the app was closed: say why on the next open (today's stops only).
+    private func explainMissedStop() {
+        guard status == .disconnected, message == nil, let stop = lastStop(), !stop.seen else { return }
+        markStopSeen(stop.line)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "dd.MM"
+        guard stop.line.hasPrefix(f.string(from: Date())) else { return }
+        message = Self.stopText(stop.reason)
+    }
+
+    /// NEProviderStopReason in plain words; nil when there is nothing useful to say.
+    private static func stopText(_ reason: Int) -> String? {
+        switch reason {
+        case 11: // superceded
+            return tr("ProxyBridge отключён: включился другой VPN. На iPhone одновременно работает только один. Выключи другой VPN и его автоподключение, затем подключись снова.",
+                      "ProxyBridge was turned off because another VPN started. Only one can run on iPhone at a time. Turn off the other VPN and its auto-connect, then connect again.")
+        case 5, 9: // providerDisabled, configurationDisabled
+            return tr("iOS отключила ProxyBridge. Обычно это значит, что в телефоне выбран другой VPN. Выключи его и подключись снова.",
+                      "iOS turned ProxyBridge off. Usually this means another VPN is selected on the phone. Turn it off and connect again.")
+        case 10: // configurationRemoved
+            return tr("Профиль ProxyBridge удалён из настроек iPhone. Нажми кнопку включения и разреши добавить его снова.",
+                      "The ProxyBridge profile was removed from iPhone settings. Press the power button and allow it again.")
+        case 3: // noNetworkAvailable
+            return tr("Соединение прервалось: на телефоне пропал интернет. Проверь сеть и подключись снова.",
+                      "The connection dropped: the phone lost its internet. Check the network and connect again.")
+        case 4: // unrecoverableNetworkChange
+            return tr("Соединение прервалось при смене сети. Подключись снова.", "The connection dropped when the network changed. Connect again.")
+        default:
+            return nil
+        }
+    }
+
+    /// Connected only means the tunnel is up: check the proxy once and say it when it does not work.
+    /// The tunnel keeps the proxy address outside, so this check goes to the proxy directly.
+    private func checkAfterConnect() async {
+        guard let id = config.active?.id else { return }
+        await check(id)
+        guard status == .connected, let p = config.active, p.id == id, let c = p.check, !c.ok else { return }
+        message = tr("Подключено, но прокси не работает. ", "Connected, but the proxy does not work. ") + c.reasonText
     }
 
     /// Traffic counters from the extension, turned into speeds.
@@ -116,7 +179,7 @@ final class AppState: ObservableObject {
             }
         }
         lastSample = (now, st.up, st.down)
-        if st.state == "error", let m = st.message { message = m }
+        if st.state == "error" { message = Self.engineText(st.message) }
     }
 
     // MARK: - proxies
@@ -199,6 +262,18 @@ final class AppState: ObservableObject {
         var added = 0
         applyingSync = true
         defer { applyingSync = false }
+        // another device switched the protocol or got a new password: the entry keeps its id and stays selected
+        var activeChanged = false
+        var taken = Set(config.proxies.map(\.url))
+        for i in config.proxies.indices {
+            let url = config.proxies[i].url
+            guard sent.contains(url), !live.contains(url), !ignored.contains(url),
+                  let next = server.first(where: { !taken.contains($0.url) && ProxyItem.endpoint($0.url) == ProxyItem.endpoint(url) }) else { continue }
+            taken.insert(next.url)
+            config.proxies[i].url = next.url
+            config.proxies[i].check = nil
+            if config.proxies[i].id == oldActive { activeChanged = true }
+        }
         let before = config.proxies.count
         config.proxies.removeAll { sent.contains($0.url) && !live.contains($0.url) && !ignored.contains($0.url) }
         let removed = before - config.proxies.count
@@ -219,7 +294,7 @@ final class AppState: ObservableObject {
         if !config.proxies.contains(where: { $0.id == config.activeProxyId }) { config.activeProxyId = config.proxies.first?.id ?? 0 }
         save()
         if added > 0 || removed > 0 { applog.add("proxy sync: \(added) added, \(removed) removed by other devices of the key") }
-        if config.activeProxyId != oldActive, status == .connected || status == .connecting { Task { await reconnect() } }
+        if config.activeProxyId != oldActive || activeChanged, status == .connected || status == .connecting { Task { await reconnect() } }
     }
 
     /// Adds one proxy per line; returns how many lines were not understood.
@@ -261,15 +336,43 @@ final class AppState: ObservableObject {
         if status == .connected || status == .connecting { Task { await reconnect() } }
     }
 
+    private static func engineText(_ raw: String?) -> String {
+        let t = (raw ?? "").lowercased()
+        if t.contains("resolve") || t.contains("no such host") { return CheckInfo.text("dns") }
+        if t.contains("unreachable") || t.contains("no route") { return CheckInfo.text("offline") }
+        return tr("Туннель остановился из-за ошибки. Подключись снова. Если не поможет, пришли нам журнал из настроек.",
+                  "The tunnel stopped because of an error. Connect again. If it does not help, send us the log from Settings.")
+    }
+
+    /// Switches a proxy between HTTP and SOCKS5. The entry keeps its id and name, so it stays selected.
+    /// Returns false when the list already has the same proxy with that protocol.
+    @discardableResult
+    func setKind(_ id: Int, _ kind: String) -> Bool {
+        guard let i = config.proxies.firstIndex(where: { $0.id == id }), config.proxies[i].kind != kind else { return true }
+        let url = config.proxies[i].url(kind: kind)
+        if config.proxies.contains(where: { $0.url == url }) { return false }
+        config.proxies[i].url = url
+        config.proxies[i].check = nil
+        save()
+        applog.add("protocol of \(config.proxies[i].hostPort) changed to \(kind)")
+        if config.active?.id == id, status == .connected || status == .connecting {
+            Task { await reconnect() } // the check follows the connect
+        } else {
+            Task { await check(id) }
+        }
+        return true
+    }
+
     func check(_ id: Int) async {
         guard let p = config.proxies.first(where: { $0.id == id }), !checking.contains(id) else { return }
         checking.insert(id)
         let result = await ProxyCheck.run(p.url)
         checking.remove(id)
-        if let i = config.proxies.firstIndex(where: { $0.id == id }) {
-            config.proxies[i].check = result
-            save()
-        }
+        if !result.ok { applog.add("check \(p.kind) \(p.hostPort): \(result.code ?? "?") \(result.error ?? "")") }
+        guard let i = config.proxies.firstIndex(where: { $0.id == id }) else { return }
+        if config.proxies[i].url != p.url { return await check(id) } // the protocol was switched meanwhile
+        config.proxies[i].check = result
+        save()
     }
 
     func checkAll() async {
@@ -411,6 +514,32 @@ extension NEVPNStatus {
         case .reasserting: return "reasserting"
         case .disconnecting: return "disconnecting"
         @unknown default: return "unknown"
+        }
+    }
+}
+
+extension CheckInfo {
+    /// Why the check failed and what to do; the raw text goes to the log.
+    var reasonText: String { Self.text(code) }
+
+    static func text(_ code: String?) -> String {
+        switch code {
+        case "auth": return tr("Неверный логин или пароль. Скопируй строку у продавца ещё раз и добавь заново.",
+                               "Wrong login or password. Copy the line from your seller again and add it anew.")
+        case "timeout": return tr("Прокси не ответил вовремя. Удерживай его и смени протокол. Не помогло: отключи другой VPN или попробуй другую сеть.",
+                                  "The proxy did not answer in time. Hold it to change the protocol. If that does not help, turn off any other VPN or try another network.")
+        case "refused": return tr("По этому адресу и порту никто не отвечает. Проверь порт и срок прокси.",
+                                  "Nothing answers at this address and port. Check the port and whether the proxy has expired.")
+        case "dns": return tr("Адрес прокси не найден. Проверь, нет ли в нём опечатки, и работает ли интернет.",
+                              "The proxy address was not found. Check it for typos and make sure the internet works.")
+        case "reset": return tr("Соединение оборвалось. Чаще всего помогает другой протокол: удерживай прокси и смени его.",
+                                "The connection was cut. Another protocol usually helps: hold the proxy to change it.")
+        case "offline": return tr("Нет выхода в сеть. Проверь интернет и отключи другой VPN.",
+                                  "There is no network. Check the internet and turn off any other VPN.")
+        case "bad": return tr("Прокси ответил не так, как ожидалось. Скорее всего, выбран не тот протокол: удерживай прокси и смени его.",
+                              "The proxy gave an unexpected answer. Most likely the protocol is wrong: hold the proxy to change it.")
+        default: return tr("Проверка не прошла. Проверь прокси ещё раз, чтобы узнать причину.",
+                           "The check failed. Check the proxy again to see the reason.")
         }
     }
 }

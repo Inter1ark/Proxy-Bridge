@@ -625,3 +625,47 @@ workflows:
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+
+  ios-ui-test:
+    name: iOS simulator UI test (protocol switch, copy, error texts)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install Go and build pbcore for the simulator
+        script: |
+          set -eo pipefail
+          GO_VER=$(awk '/^go /{print $2}' core-go/go.mod)
+          mkdir -p "$HOME/go-sdk"
+          curl -sSL "https://go.dev/dl/go${GO_VER}.darwin-arm64.tar.gz" | tar -xz -C "$HOME/go-sdk"
+          export PATH="$HOME/go-sdk/go/bin:$PATH"
+          cd core-go/apple
+          make PLATFORM_NAME=iphonesimulator ARCHS=arm64 \
+            SDKROOT="$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            DEPLOYMENT_TARGET_CLANG_FLAG_NAME=mios-simulator-version-min \
+            DEPLOYMENT_TARGET_CLANG_ENV_NAME=IPHONEOS_DEPLOYMENT_TARGET \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 VERSION=test DESTDIR="$PWD/out"
+      - name: Run the UI test
+        script: |
+          set -o pipefail
+          export PB_PARENT=$$
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd apple/ios
+          # test build only: the screens open without a key
+          sed -i '' 's/allowUnlicensed = false/allowUnlicensed = true/' ProxyBridge/*.swift
+          grep -n "allowUnlicensed =" ProxyBridge/*.swift
+          xcodegen generate --spec project-uitest.yml
+          python3 UITests/httponly.py > /tmp/proxy.log 2>&1 &
+          proxy=$!
+          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcodebuild test -project ProxyBridge.xcodeproj -scheme UITests -destination "id=$DEV" ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO -resultBundlePath /tmp/ui.xcresult 2>&1 | tee /tmp/uitest.log | grep -E "error:|Test Case|Assert|\*\* " 
+          rc=${PIPESTATUS[0]}
+          kill $proxy
+          mkdir -p /tmp/shots && xcrun xcresulttool export attachments --path /tmp/ui.xcresult --output-path /tmp/shots
+          tail -c 200000 /tmp/uitest.log > /tmp/shots/uitest.txt
+          cd /tmp && zip -qr "$CM_BUILD_DIR/shots.zip" shots
+          exit $rc
+    artifacts:
+      - shots.zip

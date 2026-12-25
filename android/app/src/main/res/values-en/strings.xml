@@ -102,4 +102,23 @@
     <string name="pb_log_copied">Copied</string>
     <string name="pb_log_copy">Copy</string>
     <string name="pb_log_share">Share</string>
+    <string name="pb_proxies_hold_hint">Press and hold a proxy to change its protocol: HTTP or SOCKS5.</string>
+    <string name="pb_protocol_title">Proxy protocol</string>
+    <string name="pb_protocol_http_hint">if SOCKS5 hangs</string>
+    <string name="pb_protocol_socks_hint">carries UDP: calls, games</string>
+    <string name="pb_protocol_exists_fmt">This proxy is already in the list with the %1$s protocol.</string>
+    <string name="pb_proxy_copy">Copy proxy</string>
+    <string name="pb_proxy_copied_fmt">%1$s proxy copied</string>
+    <string name="pb_check_auth">Wrong login or password. Copy the line from your seller again and add it anew.</string>
+    <string name="pb_check_timeout">The proxy did not answer in time. Press and hold it to change the protocol. If that does not help, turn off any other VPN or try another network.</string>
+    <string name="pb_check_refused">Nothing answers at this address and port. Check the port and whether the proxy has expired.</string>
+    <string name="pb_check_reset">The connection was cut. Another protocol usually helps: press and hold the proxy to change it.</string>
+    <string name="pb_check_bad">The proxy gave an unexpected answer. Most likely the protocol is wrong: press and hold the proxy to change it.</string>
+    <string name="pb_check_unknown">The check failed. Check it again to see the reason.</string>
+    <string name="pb_err_dns">The proxy address was not found. Check it for typos and make sure the internet works.</string>
+    <string name="pb_err_offline">There is no network. Check the internet and turn off any other VPN.</string>
+    <string name="pb_err_connected_fmt">Connected, but proxy \"%1$s\" does not work. %2$s</string>
+    <string name="pb_err_revoked">ProxyBridge was turned off: another VPN took over, or the connection was turned off in Android settings. Only one VPN can run at a time. Turn the other one off and connect again.</string>
+    <string name="pb_err_no_vpn">Android did not allow the connection. Turn off any other VPN, especially one set as always-on, and try again.</string>
+    <string name="pb_err_core">The connection could not start. Try again. If it does not help, send us the log from Settings.</string>
 </resources>

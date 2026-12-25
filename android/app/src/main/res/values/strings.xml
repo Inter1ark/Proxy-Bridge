@@ -102,4 +102,23 @@
     <string name="pb_log_copied">Скопировано</string>
     <string name="pb_log_copy">Копировать</string>
     <string name="pb_log_share">Отправить</string>
+    <string name="pb_proxies_hold_hint">Удерживай прокси, чтобы сменить протокол: HTTP или SOCKS5.</string>
+    <string name="pb_protocol_title">Протокол прокси</string>
+    <string name="pb_protocol_http_hint">если SOCKS5 подвисает</string>
+    <string name="pb_protocol_socks_hint">умеет UDP: звонки и игры</string>
+    <string name="pb_protocol_exists_fmt">Этот прокси с протоколом %1$s уже есть в списке.</string>
+    <string name="pb_proxy_copy">Скопировать прокси</string>
+    <string name="pb_proxy_copied_fmt">Прокси %1$s скопирован</string>
+    <string name="pb_check_auth">Неверный логин или пароль. Скопируй строку у продавца ещё раз и добавь заново.</string>
+    <string name="pb_check_timeout">Прокси не ответил вовремя. Удерживай его и смени протокол. Не помогло: отключи другой VPN или попробуй другую сеть.</string>
+    <string name="pb_check_refused">По этому адресу и порту никто не отвечает. Проверь порт и срок прокси.</string>
+    <string name="pb_check_reset">Соединение оборвалось. Чаще всего помогает другой протокол: удерживай прокси и смени его.</string>
+    <string name="pb_check_bad">Прокси ответил не так, как ожидалось. Скорее всего, выбран не тот протокол: удерживай прокси и смени его.</string>
+    <string name="pb_check_unknown">Проверка не прошла. Нажми «Проверить» ещё раз, чтобы узнать причину.</string>
+    <string name="pb_err_dns">Адрес прокси не найден. Проверь, нет ли в нём опечатки, и работает ли интернет.</string>
+    <string name="pb_err_offline">Нет выхода в сеть. Проверь интернет и отключи другой VPN.</string>
+    <string name="pb_err_connected_fmt">Подключено, но прокси «%1$s» не работает. %2$s</string>
+    <string name="pb_err_revoked">ProxyBridge отключён: включился другой VPN или подключение выключили в настройках Android. Одновременно работает только один VPN. Выключи другой и подключись снова.</string>
+    <string name="pb_err_no_vpn">Android не дал создать подключение. Выключи другой VPN, особенно если у него включена «Постоянная VPN», и попробуй снова.</string>
+    <string name="pb_err_core">Не удалось запустить подключение. Попробуй ещё раз. Если не поможет, пришли нам журнал из настроек.</string>
 </resources>

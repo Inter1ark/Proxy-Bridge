@@ -93,8 +93,8 @@ public partial class MainWindowViewModel : ViewModelBase
         ShowHomeCommand = new RelayCommand(() => ShowPage(AppPage.Home));
         ShowProxiesCommand = new RelayCommand(() => ShowPage(AppPage.Proxies));
         ShowStoreCommand = new RelayCommand(() => ShowPage(AppPage.Store));
-        Store = new StoreViewModel(AddStoreProxy, raw => FindProxy(raw) != null, () => _mainWindow);
-        Providers = new ProvidersViewModel(AddProviderProxies, raw => FindProxy(raw) != null);
+        Store = new StoreViewModel(AddStoreProxy, HasEndpoint, () => _mainWindow);
+        Providers = new ProvidersViewModel(AddProviderProxies, HasEndpoint);
         Sms = new SmsViewModel(() => _mainWindow);
         ShowSettingsCommand = new RelayCommand(() => ShowPage(AppPage.Settings));
 
@@ -110,7 +110,10 @@ public partial class MainWindowViewModel : ViewModelBase
 
         AddProxyCommand = new RelayCommand(AddProxiesFromInput);
         ImportProxiesCommand = new RelayCommand(async () => await ImportProxies());
-        CheckProxyCommand = new RelayCommand<ProxyItem>(async p => await CheckProxy(p));
+        CheckProxyCommand = new RelayCommand<ProxyItem>(async p => await CheckProxyByUser(p));
+        UseSocksCommand = new RelayCommand<ProxyItem>(p => SwitchProtocol(p, http: false));
+        UseHttpCommand = new RelayCommand<ProxyItem>(p => SwitchProtocol(p, http: true));
+        CopyProxyCommand = new RelayCommand<ProxyItem>(async p => await CopyProxy(p));
         CheckAllCommand = new RelayCommand(async () => await CheckAll());
         DeleteProxyCommand = new RelayCommand<ProxyItem>(DeleteProxy);
         StartRenameCommand = new RelayCommand<ProxyItem>(StartRename);
@@ -193,6 +196,9 @@ public partial class MainWindowViewModel : ViewModelBase
     public ICommand AddProxyCommand { get; }
     public ICommand ImportProxiesCommand { get; }
     public ICommand CheckProxyCommand { get; }
+    public ICommand UseSocksCommand { get; }
+    public ICommand UseHttpCommand { get; }
+    public ICommand CopyProxyCommand { get; }
     public ICommand CheckAllCommand { get; }
     public ICommand DeleteProxyCommand { get; }
     public ICommand StartRenameCommand { get; }
@@ -640,7 +646,8 @@ public partial class MainWindowViewModel : ViewModelBase
                 if (!IsConnected) return;
                 if (item.Check == null || item.Check.Ok) continue;
                 AppLog.Warn($"Proxy {item.HostPort} cannot be used from this network right after the connect: {item.Check.Error}");
-                Status.Set("status.proxy_unreachable", StatusKind.Warning, item.Name);
+                // the text lives in the proxy row too, but the person is on HOME right now
+                Status.Set("status.proxy_failed", StatusKind.Warning, item.Name, I18n.T(ProxyItem.ErrorHelpKey(item.Check.Error)));
                 return;
             }
         }

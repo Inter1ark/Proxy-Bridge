@@ -1,7 +1,12 @@
 package org.proxybridge.android.ui
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
@@ -52,7 +58,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +77,7 @@ import org.proxybridge.android.R
 import org.proxybridge.android.TunnelState
 import org.proxybridge.android.data.AppConfig
 import org.proxybridge.android.data.AppRule
+import org.proxybridge.android.data.CheckInfo
 import org.proxybridge.android.data.ConfigStore
 import org.proxybridge.android.data.LicenseApi
 import org.proxybridge.android.data.LicenseState
@@ -263,12 +277,22 @@ fun AppPickerDialog(onPick: (AppCatalog.Entry) -> Unit, onDismiss: () -> Unit) {
 
 // ---------------------------------------------------------------- proxies
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProxiesScreen(config: AppConfig, checking: Set<Int>, onCheck: (ProxyEntry) -> Unit, onCheckAll: () -> Unit) {
     val ctx = LocalContext.current
     var input by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<ProxyEntry?>(null) }
+    val haptic = LocalHapticFeedback.current
+    var protocolOf by remember { mutableStateOf<ProxyEntry?>(null) }
+    fun copy(p: ProxyEntry) {
+        val clip = ClipData.newPlainText("proxy", p.url)
+        // Android 13+ hides the preview of the copied text: it contains the password
+        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        Toast.makeText(ctx, ctx.getString(R.string.pb_proxy_copied_fmt, p.kind()), Toast.LENGTH_SHORT).show()
+    }
     fun add(text: String) {
         val parsed = ProxyParser.parse(text)
         if (parsed == null) { note = ctx.getString(R.string.pb_proxies_bad); return }
@@ -300,20 +324,46 @@ fun ProxiesScreen(config: AppConfig, checking: Set<Int>, onCheck: (ProxyEntry) -
                 if (config.proxies.size > 1) TextButton(onClick = onCheckAll) { Text(stringResource(R.string.pb_check_all)) }
             }
             if (config.proxies.isEmpty()) Text(stringResource(R.string.pb_proxies_empty), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp))
+            else Text(stringResource(R.string.pb_proxies_hold_hint), style = MaterialTheme.typography.bodySmall, color = Pb.muted, modifier = Modifier.padding(top = 10.dp))
         }
         items(config.proxies, key = { it.id }) { p ->
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp).background(Pb.surface, RoundedCornerShape(12.dp)).border(1.dp, Pb.line, RoundedCornerShape(12.dp)).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp).background(Pb.surface, RoundedCornerShape(12.dp)).border(1.dp, Pb.line, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    onClick = { renaming = p },
+                    onLongClickLabel = stringResource(R.string.pb_protocol_title),
+                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); protocolOf = p },
+                ).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clickable { renaming = p }) {
+                    Column(Modifier.weight(1f)) {
                         Text(p.title(), fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text("${p.kind()} · ${p.hostPort()}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1)
                     }
+                    IconButton(onClick = { copy(p) }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.pb_proxy_copy), tint = Pb.cyan, modifier = Modifier.size(20.dp)) }
                     IconButton(onClick = { onCheck(p) }, enabled = p.id !in checking) { Icon(Icons.Default.Refresh, stringResource(R.string.pb_check), tint = Pb.cyan) }
                     IconButton(onClick = { ConfigStore.update { c -> c.copy(proxies = c.proxies.filter { it.id != p.id }) } }) { Icon(Icons.Default.Delete, stringResource(R.string.pb_delete), tint = Pb.muted) }
                 }
                 CheckLine(p, p.id in checking)
             }
         }
+    }
+    protocolOf?.let { p ->
+        ProtocolDialog(
+            p,
+            onPick = { kind ->
+                protocolOf = null
+                if (kind != p.kind()) {
+                    val next = p.withKind(kind)
+                    if (config.proxies.any { it.id != p.id && it.url == next.url }) {
+                        Toast.makeText(ctx, ctx.getString(R.string.pb_protocol_exists_fmt, kind), Toast.LENGTH_LONG).show()
+                    } else {
+                        ConfigStore.update { c -> c.copy(proxies = c.proxies.map { if (it.id == p.id) it.withKind(kind) else it }) }
+                        onCheck(next)
+                    }
+                }
+            },
+            onCopy = { protocolOf = null; copy(p) },
+            onDismiss = { protocolOf = null },
+        )
     }
     renaming?.let { p ->
         var name by remember { mutableStateOf(p.label) }
@@ -327,13 +377,63 @@ fun ProxiesScreen(config: AppConfig, checking: Set<Int>, onCheck: (ProxyEntry) -
     }
 }
 
+/** Long press on a proxy: two cells, HTTP and SOCKS5, and "copy". */
+@Composable
+fun ProtocolDialog(p: ProxyEntry, onPick: (String) -> Unit, onCopy: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pb.surface,
+        title = { Text(stringResource(R.string.pb_protocol_title), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Text(p.hostPort(), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1)
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for ((kind, hint) in listOf("HTTP" to R.string.pb_protocol_http_hint, "SOCKS5" to R.string.pb_protocol_socks_hint)) {
+                        val on = p.kind() == kind
+                        Column(
+                            Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Pb.blue else Pb.surface2)
+                                .border(1.dp, if (on) Pb.cyan else Pb.line, RoundedCornerShape(12.dp))
+                                .semantics { role = Role.RadioButton; selected = on }
+                                .clickable { onPick(kind) }.padding(10.dp),
+                            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(kind, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Pb.text)
+                            Text(stringResource(hint), fontSize = 12.sp, lineHeight = 15.sp, color = if (on) Pb.text else Pb.muted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onCopy, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                    Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.pb_proxy_copy))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.pb_cancel)) } },
+    )
+}
+
+/** Why the check failed and what to do, in the person's language (the raw text goes to the log). */
+@Composable
+fun checkErrorText(c: CheckInfo): String = stringResource(
+    when (c.code) {
+        "auth" -> R.string.pb_check_auth
+        "timeout" -> R.string.pb_check_timeout
+        "refused" -> R.string.pb_check_refused
+        "dns" -> R.string.pb_err_dns
+        "reset" -> R.string.pb_check_reset
+        "offline" -> R.string.pb_err_offline
+        "bad" -> R.string.pb_check_bad
+        else -> R.string.pb_check_unknown // checked by an older version, which kept no reason
+    },
+)
+
 @Composable
 fun CheckLine(p: ProxyEntry, checking: Boolean) {
     val c = p.check
     val text = when {
         checking -> stringResource(R.string.pb_checking)
         c == null -> stringResource(R.string.pb_not_checked)
-        !c.ok -> stringResource(R.string.pb_check_failed) + if (c.error.isNotBlank()) ": ${c.error}" else ""
+        !c.ok -> checkErrorText(c)
         else -> listOf(flag(c.countryCode), c.country, c.city, c.ip, "${c.ms} мс").filter { it.isNotBlank() }.joinToString(" · ")
     }
     val color = when { checking -> Pb.muted; c == null -> Pb.muted; !c.ok -> Pb.danger; else -> Pb.ok }

@@ -287,6 +287,8 @@ struct ProxiesView: View {
     @State private var adding = false
     @State private var renaming: ProxyItem?
     @State private var newName = ""
+    @State private var protocolOf: ProxyItem?
+    @State private var copied: Int?
 
     var body: some View {
         NavigationStack {
@@ -305,6 +307,7 @@ struct ProxiesView: View {
                     .padding(28)
                 } else {
                     List {
+                        Section {
                         ForEach(state.config.proxies) { p in
                             row(p)
                                 .listRowBackground(Color.pbSurface)
@@ -312,6 +315,10 @@ struct ProxiesView: View {
                                     Button(role: .destructive) { state.remove(p.id) } label: { Label(tr("Удалить", "Delete"), systemImage: "trash") }
                                     Button { newName = p.label; renaming = p } label: { Label(tr("Имя", "Name"), systemImage: "pencil") }.tint(.pbBlue)
                                 }
+                        }
+                        } footer: {
+                            Text(tr("Удерживай прокси, чтобы сменить протокол: HTTP или SOCKS5.", "Press and hold a proxy to change its protocol: HTTP or SOCKS5."))
+                                .font(.system(size: 13)).foregroundColor(.pbMuted)
                         }
                     }
                     .scrollContentBackground(.hidden)
@@ -330,6 +337,7 @@ struct ProxiesView: View {
                 }
             }
             .sheet(isPresented: $adding) { AddProxySheet() }
+            .sheet(item: $protocolOf) { p in ProtocolSheet(proxy: p) { copy(p) } }
             .alert(tr("Имя прокси", "Proxy name"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField(tr("Например, Германия", "For example, Germany"), text: $newName)
                 Button(tr("Сохранить", "Save")) { if let p = renaming { state.rename(p.id, newName) }; renaming = nil }
@@ -349,9 +357,15 @@ struct ProxiesView: View {
                     if let f = p.check?.country_code { Text(flag(f)) }
                     Text(p.title).font(.system(size: 15, weight: .semibold)).foregroundColor(.pbText).lineLimit(1)
                 }
-                Text(details(p)).font(.system(size: 12)).foregroundColor(p.check.map { $0.ok ? Color.pbMuted : Color.pbDanger } ?? .pbMuted).lineLimit(2)
+                Text(details(p)).font(.system(size: 12)).foregroundColor(p.check.map { $0.ok ? Color.pbMuted : Color.pbDanger } ?? .pbMuted).lineLimit(5)
             }
             Spacer()
+            Button { copy(p) } label: {
+                Image(systemName: copied == p.id ? "checkmark" : "doc.on.doc").foregroundColor(copied == p.id ? .pbOk : .pbCyan)
+                    .frame(width: 30, height: 36)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(tr("Скопировать прокси", "Copy proxy"))
             if state.checking.contains(p.id) {
                 ProgressView()
             } else {
@@ -363,7 +377,21 @@ struct ProxiesView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { state.select(p.id) }
+        .onLongPressGesture(minimumDuration: 0.4) {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            protocolOf = p
+        }
+        .accessibilityAction(named: Text(tr("Сменить протокол", "Change protocol"))) { protocolOf = p }
         .padding(.vertical, 4)
+    }
+
+    private func copy(_ p: ProxyItem) {
+        UIPasteboard.general.string = p.url
+        copied = p.id
+        Task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if copied == p.id { copied = nil }
+        }
     }
 
     private func details(_ p: ProxyItem) -> String {
@@ -375,10 +403,71 @@ struct ProxiesView: View {
                 parts.append("\(c.ms) ms")
                 if p.kind == "SOCKS5" { parts.append(c.udp ? "UDP ✓" : tr("без UDP", "no UDP")) }
             } else {
-                parts.append(tr("не работает: ", "not working: ") + (c.error ?? "?"))
+                parts.append(c.reasonText)
             }
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Long press on a proxy: two cells, HTTP and SOCKS5, and "copy".
+struct ProtocolSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let proxy: ProxyItem
+    let onCopy: () -> Void
+    @State private var note: String?
+
+    var body: some View {
+        ZStack {
+            Color.pbBg.ignoresSafeArea()
+            VStack(spacing: 14) {
+                VStack(spacing: 4) {
+                    Text(tr("Протокол прокси", "Proxy protocol")).font(.system(size: 18, weight: .bold)).foregroundColor(.pbText)
+                    Text(proxy.hostPort).font(.system(size: 13, design: .monospaced)).foregroundColor(.pbMuted).lineLimit(1)
+                }
+                .padding(.top, 22)
+                HStack(spacing: 12) {
+                    cell("HTTP", tr("если SOCKS5 подвисает", "if SOCKS5 hangs"))
+                    cell("SOCKS5", tr("умеет UDP: звонки и игры", "carries UDP: calls, games"))
+                }
+                if let n = note { Text(n).font(.system(size: 13)).foregroundColor(.pbDanger).multilineTextAlignment(.center) }
+                Button {
+                    onCopy()
+                    dismiss()
+                } label: {
+                    Label(tr("Скопировать прокси", "Copy proxy"), systemImage: "doc.on.doc").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+        }
+        .presentationDetents([.height(290)])
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(.dark)
+    }
+
+    private func cell(_ kind: String, _ hint: String) -> some View {
+        let on = proxy.kind == kind
+        return Button {
+            if state.setKind(proxy.id, kind) {
+                dismiss()
+            } else {
+                note = tr("Этот прокси с протоколом \(kind) уже есть в списке.", "This proxy is already in the list with the \(kind) protocol.")
+            }
+        } label: {
+            VStack(spacing: 5) {
+                Text(kind).font(.system(size: 19, weight: .bold)).foregroundColor(.pbText)
+                Text(hint).font(.system(size: 12)).foregroundColor(on ? .pbText : .pbMuted).multilineTextAlignment(.center)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, minHeight: 92)
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? Color.pbBlue : Color.pbSurface2))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color.pbCyan : Color.pbLine, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

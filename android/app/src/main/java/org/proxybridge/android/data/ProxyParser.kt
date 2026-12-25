@@ -12,6 +12,9 @@ data class ParsedProxy(val type: String, val host: String, val port: Int, val us
         return "$scheme://$auth$h:$port"
     }
 
+    /** The same proxy account at the same address, whatever the protocol or password. */
+    fun sameEndpoint(o: ParsedProxy) = host.equals(o.host, ignoreCase = true) && port == o.port && user == o.user
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 }
 

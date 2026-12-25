@@ -29,6 +29,33 @@
             <Setter Property="Width" Value="14"/>
             <Setter Property="Height" Value="14"/>
         </Style>
+        <Style Selector="Border.proto">
+            <Setter Property="BorderBrush" Value="{StaticResource PbOutlineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Padding" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.proto">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="7,1,7,2"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="CornerRadius" Value="2"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource PbMutedBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.proto:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource PbHoverBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource PbTextBrush}"/>
+        </Style>
+        <Style Selector="Button.proto.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource PbAccentBrush}"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
         <Style Selector="TextBlock.colhdr">
             <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
             <Setter Property="FontSize" Value="11.5"/>
@@ -68,7 +95,7 @@
             <!-- column headers -->
             <Border Grid.Row="1" BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,1,0,1"
                     Padding="28,0,20,0" Height="32" IsVisible="{Binding HasProxies}">
-                <Grid ColumnDefinitions="34,*,150,150">
+                <Grid ColumnDefinitions="34,*,150,184">
                     <TextBlock Grid.Column="1" Classes="colhdr" Text="{i:Tr proxies.col.proxy}"/>
                     <TextBlock Grid.Column="2" Classes="colhdr" Margin="12,0,0,0" Text="{i:Tr proxies.col.status}"/>
                 </Grid>
@@ -90,7 +117,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ProxyItem">
                             <Border Classes="prow">
-                                <Grid ColumnDefinitions="34,*,150,150" MinHeight="44">
+                                <Grid ColumnDefinitions="34,*,150,184" MinHeight="44">
                                     <!-- flag -->
                                     <c:FlagImage Grid.Column="0" CountryCode="{Binding CountryCode}" Width="22" Height="16"
                                                  HorizontalAlignment="Left" VerticalAlignment="Center"/>
@@ -120,8 +147,16 @@
                                                  PropertyChanged="OnRenamePropertyChanged"/>
                                         <Grid ColumnDefinitions="Auto,Auto,*">
                                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
-                                                <Border Classes="chip" Padding="6,0,6,1">
-                                                    <TextBlock FontSize="11" Text="{Binding Type}"/>
+                                                <!-- protocol: one click switches it -->
+                                                <Border Classes="proto">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Classes="proto" Classes.active="{Binding IsSocks}" Content="SOCKS5"
+                                                                Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).UseSocksCommand}" CommandParameter="{Binding}"
+                                                                ToolTip.Tip="{i:Tr proxies.protocol_tip}"/>
+                                                        <Button Classes="proto" Classes.active="{Binding IsHttp}" Content="HTTP"
+                                                                Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).UseHttpCommand}" CommandParameter="{Binding}"
+                                                                ToolTip.Tip="{i:Tr proxies.protocol_tip}"/>
+                                                    </StackPanel>
                                                 </Border>
                                                 <Border Classes="chip udp" Padding="6,0,6,1" IsVisible="{Binding HasUdp}" ToolTip.Tip="{Binding UdpTip}">
                                                     <TextBlock FontSize="11" Text="UDP"/>
@@ -170,6 +205,12 @@
                                                 CommandParameter="{Binding}"
                                                 ToolTip.Tip="{i:Tr proxies.check_tip}">
                                             <TextBlock Text="{i:Tr proxies.check}" TextTrimming="CharacterEllipsis"/>
+                                        </Button>
+                                        <Button Classes="pb icon"
+                                                Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).CopyProxyCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="{i:Tr proxies.copy_tip}">
+                                            <c:Icon Data="{StaticResource IcoCopy}"/>
                                         </Button>
                                         <Button Classes="pb icon danger"
                                                 Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).DeleteProxyCommand}"

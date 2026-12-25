@@ -59,6 +59,7 @@ import org.proxybridge.android.ui.LogDialog
 import org.proxybridge.android.ui.PbTheme
 import org.proxybridge.android.ui.ProxiesScreen
 import org.proxybridge.android.ui.SettingsScreen
+import org.proxybridge.android.ui.checkErrorText
 import org.proxybridge.pbmobile.Pbmobile
 
 class MainActivity : ComponentActivity() {
@@ -100,6 +101,9 @@ class MainActivity : ComponentActivity() {
                 val licensed = LicenseApi.isValid(config.license)
                 val homeHint = when {
                     Build.VERSION.SDK_INT < 29 && config.rules.isNotEmpty() -> stringResource(R.string.pb_status_old_android)
+                    // connected only means the tunnel is up: say it when the proxy itself does not work
+                    state.phase == TunnelState.Phase.On -> config.usedProxies().firstOrNull { it.check?.ok == false && it.id !in checking }
+                        ?.let { stringResource(R.string.pb_err_connected_fmt, it.title(), checkErrorText(it.check!!)) } ?: ""
                     state.phase != TunnelState.Phase.Off -> ""
                     hint.isNotBlank() -> hint
                     config.proxies.isEmpty() -> stringResource(R.string.pb_status_no_proxy)
@@ -137,6 +141,14 @@ class MainActivity : ComponentActivity() {
                     picker = false
                 }, onDismiss = { picker = false })
                 if (logs) LogDialog(log) { logs = false }
+            }
+        }
+        // after a connect the proxies in use are checked once (the app itself stays outside the tunnel)
+        lifecycleScope.launch {
+            var was = TunnelState.state.value.phase
+            TunnelState.state.collect { s ->
+                if (s.phase == TunnelState.Phase.On && was != TunnelState.Phase.On) ConfigStore.current.usedProxies().take(4).forEach { check(it) }
+                was = s.phase
             }
         }
         // rules change while connected: apply live
@@ -206,10 +218,14 @@ class MainActivity : ComponentActivity() {
             val o = JSONObject(raw)
             val info = CheckInfo(
                 ok = o.optBoolean("ok"), ip = o.optString("ip"), country = o.optString("country"), countryCode = o.optString("country_code"),
-                city = o.optString("city"), ms = o.optInt("ms"), udp = o.optBoolean("udp"), error = o.optString("error"), at = System.currentTimeMillis(),
+                city = o.optString("city"), ms = o.optInt("ms"), udp = o.optBoolean("udp"), error = o.optString("error"),
+                code = o.optString("code"), at = System.currentTimeMillis(),
             )
-            ConfigStore.update { c -> c.copy(proxies = c.proxies.map { if (it.id == p.id) it.copy(check = info) else it }) }
+            if (!info.ok) TunnelState.log("check ${p.kind()} ${p.hostPort()}: ${info.code} ${info.error}")
+            // the protocol may have been switched meanwhile: this answer is about the old one
+            ConfigStore.update { c -> c.copy(proxies = c.proxies.map { if (it.id == p.id && it.url == p.url) it.copy(check = info) else it }) }
             checking = checking - p.id
+            ConfigStore.current.proxy(p.id)?.let { if (it.url != p.url) check(it) }
         }
     }
 

@@ -14,6 +14,18 @@ struct ProxyItem: Codable, Identifiable, Hashable {
     }
     var kind: String { url.hasPrefix("http") ? "HTTP" : "SOCKS5" }
     var host: String { URL(string: url)?.host ?? "" }
+
+    /// The same proxy with another protocol: only the scheme of the link changes.
+    func url(kind: String) -> String {
+        guard let r = url.range(of: "://") else { return url }
+        return (kind == "HTTP" ? "http" : "socks5") + url[r.lowerBound...]
+    }
+
+    /// Address and login without the protocol and password, to recognise the same proxy after a change.
+    static func endpoint(_ url: String) -> String {
+        guard let u = URL(string: url) else { return url }
+        return "\(u.user ?? "")@\((u.host ?? "").lowercased()):\(u.port ?? 0)"
+    }
 }
 
 struct CheckInfo: Codable, Hashable {
@@ -25,6 +37,8 @@ struct CheckInfo: Codable, Hashable {
     var ms: Int
     var udp: Bool
     var error: String?
+    /// Why it failed: auth, timeout, refused, dns, reset, offline, bad (core-go/internal/check).
+    var code: String?
 }
 
 /// Everything the tunnel needs. The app stores it in providerConfiguration; the extension

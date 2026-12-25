@@ -53,6 +53,10 @@ public static class ProxyChecker
     public const string ErrUnreachable = "unreachable";
     public const string ErrTimeout = "timeout";
     public const string ErrBadResponse = "bad_response";
+    public const string ErrRefused = "refused";
+    public const string ErrDns = "dns";
+    public const string ErrReset = "reset";
+    public const string ErrOffline = "offline";
 
     public static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
     /// <summary>How long ip-api.com may still answer after the fallback already has.</summary>
@@ -188,8 +192,9 @@ public static class ProxyChecker
         try
         {
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseContentRead, cts.Token);
-            if (response.StatusCode == HttpStatusCode.ProxyAuthenticationRequired)
-                return new ProxyCheckResult { Error = ErrAuth, Detail = "HTTP 407 from proxy" };
+            // some vendors answer a wrong password with 401 instead of 407
+            if (response.StatusCode is HttpStatusCode.ProxyAuthenticationRequired or HttpStatusCode.Unauthorized)
+                return new ProxyCheckResult { Error = ErrAuth, Detail = $"HTTP {(int)response.StatusCode} from proxy" };
             var body = await response.Content.ReadAsStringAsync(cts.Token);
             if (!response.IsSuccessStatusCode)
                 return new ProxyCheckResult { Error = ErrBadResponse, Detail = $"HTTP {(int)response.StatusCode} from {Host(url)}" };
@@ -222,7 +227,7 @@ public static class ProxyChecker
     internal static string Classify(HttpRequestException ex)
     {
         var text = Flatten(ex).ToLowerInvariant();
-        if (ex.StatusCode == HttpStatusCode.ProxyAuthenticationRequired || text.Contains("407")
+        if (ex.StatusCode == HttpStatusCode.ProxyAuthenticationRequired || text.Contains("407") || text.Contains("'401'")
             || text.Contains("authenticat") || text.Contains("credentials"))
             return ErrAuth;
 
@@ -230,14 +235,24 @@ public static class ProxyChecker
         {
             if (e is SocketException se)
             {
-                return se.SocketErrorCode == SocketError.TimedOut ? ErrTimeout : ErrUnreachable;
+                return se.SocketErrorCode switch
+                {
+                    SocketError.TimedOut => ErrTimeout,
+                    SocketError.ConnectionRefused => ErrRefused,
+                    SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain => ErrDns,
+                    SocketError.ConnectionReset or SocketError.ConnectionAborted => ErrReset,
+                    SocketError.NetworkUnreachable or SocketError.NetworkDown => ErrOffline,
+                    _ => ErrUnreachable
+                };
             }
             if (e is TimeoutException) return ErrTimeout;
         }
 
         return ex.HttpRequestError switch
         {
-            HttpRequestError.NameResolutionError => ErrUnreachable,
+            HttpRequestError.NameResolutionError => ErrDns,
+            HttpRequestError.ResponseEnded => ErrReset,
+            HttpRequestError.ProxyTunnelError when text.Contains("closed") || text.Contains("ended") => ErrReset,
             HttpRequestError.ConnectionError => ErrUnreachable,
             _ => ErrBadResponse
         };

@@ -86,7 +86,17 @@ object ProxySync {
         fun canon(url: String) = ProxyParser.parse(url)?.url()
         val liveCanon = server.mapNotNull { canon(it.url) }.toSet()
         ConfigStore.updateFromSync { c ->
-            var proxies = c.proxies.filter { p -> p.url in liveCanon || p.url !in sentLive || p.url in ignored }
+            // another device switched the protocol or got a new password: the entry keeps its id, so the
+            // rules follow the proxy instead of falling back to a direct connection
+            val taken = c.proxies.map { it.url }.toMutableSet()
+            val followed = c.proxies.map { p ->
+                if (p.url in liveCanon || p.url !in sentLive || p.url in ignored) return@map p
+                val mine = ProxyParser.parse(p.url) ?: return@map p
+                val next = liveCanon.firstOrNull { it !in taken && ProxyParser.parse(it)?.sameEndpoint(mine) == true } ?: return@map p
+                taken += next
+                p.copy(url = next, check = null)
+            }
+            var proxies = followed.filter { p -> p.url in liveCanon || p.url !in sentLive || p.url in ignored }
             var nextId = c.nextProxyId
             val stamps = c.syncStamps.toMutableMap()
             for (s in server) {

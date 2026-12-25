@@ -72,6 +72,8 @@ public sealed class ProxyItem : ViewModelBase
     public string Raw { get; }
     public ParsedProxy Parsed { get; }
     public string Type => Parsed.Type;
+    public bool IsHttp => Parsed.IsHttp;
+    public bool IsSocks => !Parsed.IsHttp;
     public string HostPort => Parsed.HostPort;
     /// <summary>Short masked login ("very-long-user-name…:••••"), never the full username.</summary>
     public string ShortAuth => Parsed.ShortAuth;
@@ -181,7 +183,10 @@ public sealed class ProxyItem : ViewModelBase
     public string StatusTip =>
         _check == null ? I18n.T("proxies.unchecked_tip")
         : _check.Ok ? I18n.T("proxies.ok_tip", _check.Ip, CheckedLocal)
-        : I18n.T("proxies.failed_tip", CheckedLocal);
+        : I18n.T(ErrorHelpKey(_check.Error)) + "\n" + I18n.T("proxies.failed_tip", CheckedLocal);
+
+    /// <summary>i18n key of the full explanation: what went wrong and what to do.</summary>
+    public static string ErrorHelpKey(string code) => "check.help." + (code.Length > 0 ? code : ProxyChecker.ErrBadResponse);
 
     private string CheckedLocal =>
         DateTime.TryParse(_check?.CheckedAt, I18n.Instance.Culture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var t)

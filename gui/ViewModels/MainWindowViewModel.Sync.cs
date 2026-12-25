@@ -154,7 +154,7 @@ public partial class MainWindowViewModel
         }
         var liveUrls = new HashSet<string>(server.Select(x => x.Url), StringComparer.Ordinal);
 
-        int added = 0, removed = 0;
+        int added = 0, removed = 0, replaced = 0;
         var touchedRules = false;
         _applyingSync = true;
         try
@@ -165,6 +165,16 @@ public partial class MainWindowViewModel
                 if (liveUrls.Contains(raw) || ignored.Contains(raw)) continue;
                 var item = FindProxy(raw);
                 if (item == null) continue;
+                // another device switched the protocol or got a new password: the rules follow the proxy
+                // instead of falling back to a direct connection
+                var next = server.FirstOrDefault(s => FindProxy(s.Url) == null
+                    && ProxyParser.TryParse(s.Url, out var sp) && sp.SameEndpoint(item.Parsed));
+                if (next.Url != null && ProxyParser.TryParse(next.Url, out var np))
+                {
+                    touchedRules |= ReplaceProxyCore(item, next.Url, np).Used;
+                    replaced++;
+                    continue;
+                }
                 touchedRules |= RemoveProxyCore(item);
                 removed++;
             }
@@ -204,6 +214,15 @@ public partial class MainWindowViewModel
             Store.SyncInList();
             if (touchedRules) OnRulesChanged();
             ProxiesStatus.Set("proxies.synced", StatusKind.Neutral, added, removed);
+            OnPropertyChanged(nameof(Summary));
+        }
+        else if (replaced > 0)
+        {
+            Log($"Proxy sync: {replaced} changed by other devices of the key");
+            Providers.RefreshInList();
+            Store.SyncInList();
+            if (touchedRules) OnRulesChanged();
+            ProxiesStatus.Set("proxies.synced_changed", StatusKind.Neutral, replaced);
             OnPropertyChanged(nameof(Summary));
         }
     }

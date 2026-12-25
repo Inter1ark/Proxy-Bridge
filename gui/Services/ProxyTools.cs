@@ -16,6 +16,19 @@ public sealed class ParsedProxy
     public bool HasAuth => User.Length > 0 || Pass.Length > 0;
     public bool IsHttp => string.Equals(Type, "HTTP", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Canonical link with the password, e.g. "http://user:pass@host:port" (what "copy" puts on the clipboard).</summary>
+    public string ToUrl(bool http)
+    {
+        var auth = HasAuth ? $"{Uri.EscapeDataString(User)}:{Uri.EscapeDataString(Pass)}@" : "";
+        return $"{(http ? "http" : "socks5")}://{auth}{HostPort}";
+    }
+
+    public string ToUrl() => ToUrl(IsHttp);
+
+    /// <summary>The same proxy account at the same address, whatever the protocol, spelling or password.</summary>
+    public bool SameEndpoint(ParsedProxy other) =>
+        string.Equals(Host, other.Host, StringComparison.OrdinalIgnoreCase) && Port == other.Port && User == other.User;
+
     /// <summary>Credentials with the password hidden: "user:••••" (or "••••" for a password-only proxy).</summary>
     public string MaskedAuth => !HasAuth ? "" : (User.Length > 0 ? $"{User}:••••" : "••••");
 

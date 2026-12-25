@@ -20,6 +20,7 @@ data class CheckInfo(
     val ms: Int = 0,
     val udp: Boolean = false,
     val error: String = "",
+    val code: String = "",  // why it failed: auth, timeout, refused, dns, reset, offline, bad
     val at: Long = 0,
 )
 
@@ -34,6 +35,12 @@ data class ProxyEntry(
     fun title(): String = label.ifBlank { hostPort() }
     fun hostPort(): String = ProxyParser.parse(url)?.let { "${it.host}:${it.port}" } ?: url
     fun kind(): String = if (url.startsWith("http")) "HTTP" else "SOCKS5"
+
+    /** The same proxy with another protocol ("HTTP" or "SOCKS5"); the old check no longer applies. */
+    fun withKind(kind: String): ProxyEntry {
+        val p = ProxyParser.parse(url) ?: return this
+        return copy(url = p.copy(type = kind).url(), check = null)
+    }
 }
 
 /** One row of the home table: an app and where its traffic goes. */
@@ -82,6 +89,13 @@ data class AppConfig(
     val syncDeleted: Map<String, String> = emptyMap(),
 ) {
     fun proxy(id: Int): ProxyEntry? = proxies.firstOrNull { it.id == id }
+
+    /** Proxies that carry traffic now: the rules that are on and the "all other apps" row. */
+    fun usedProxies(): List<ProxyEntry> {
+        val ids = rules.filter { it.enabled && it.action == AppRule.ACTION_PROXY }.map { it.proxyId } +
+            (if (defaultAction == AppRule.ACTION_PROXY) listOf(defaultProxyId) else emptyList())
+        return ids.distinct().mapNotNull { proxy(it) }
+    }
 
     /** True when at least one enabled rule or the catch-all sends traffic to an existing proxy. */
     fun routesSomething(): Boolean =

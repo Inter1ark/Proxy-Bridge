@@ -1,0 +1,24 @@
+# Simulator UI test (codemagic.yaml, workflow ios-ui-test). Not a part of the released app.
+include: [project.yml]
+targets:
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        excludes: ["*.py"]
+    dependencies:
+      - target: ProxyBridge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.proxybridge.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: []
+        TEST_TARGET_NAME: ProxyBridge
+schemes:
+  UITests:
+    build:
+      targets: {ProxyBridge: all, UITests: [test]}
+    test:
+      targets: [UITests]

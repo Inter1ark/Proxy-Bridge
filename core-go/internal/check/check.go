@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
 
 	"proxybridge/core/internal/proxy"
@@ -20,6 +21,7 @@ import (
 type Result struct {
 	OK          bool   `json:"ok"`
 	Error       string `json:"error,omitempty"`
+	Code        string `json:"code,omitempty"` // why it failed, see Classify
 	IP          string `json:"ip,omitempty"`
 	Country     string `json:"country,omitempty"`
 	CountryCode string `json:"country_code,omitempty"`
@@ -38,13 +40,13 @@ var stunServers = []struct {
 func Proxy(rawURL, lang string) Result {
 	cfg, err := proxy.Parse(rawURL)
 	if err != nil {
-		return Result{Error: err.Error()}
+		return Result{Error: err.Error(), Code: CodeBad}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", cfg.Host)
 	if err != nil || len(ips) == 0 {
-		return Result{Error: "cannot resolve " + cfg.Host}
+		return Result{Error: "cannot resolve " + cfg.Host, Code: CodeDNS}
 	}
 	d := proxy.NewDialer(cfg, net.JoinHostPort(ips[0].Unmap().String(), fmt.Sprint(cfg.Port)), 10*time.Second)
 
@@ -79,7 +81,7 @@ func Proxy(rawURL, lang string) Result {
 	if first.err != "" {
 		second := <-answers
 		// Both failed: report what ip-api said, it is the more telling of the two.
-		if second.err == "" || second.primary {
+		if second.err == "" || (second.primary && Classify(first.err) != CodeAuth) || Classify(second.err) == CodeAuth {
 			best = second
 		}
 	} else if !first.primary {
@@ -94,7 +96,7 @@ func Proxy(rawURL, lang string) Result {
 		}
 	}
 	if best.err != "" {
-		return Result{Error: best.err}
+		return Result{Error: best.err, Code: Classify(best.err)}
 	}
 	info, ms := best.info, best.ms
 	res := Result{OK: true, IP: info.Query, Country: info.Country, CountryCode: info.CountryCode, City: info.City, LatencyMs: ms}
@@ -203,6 +205,46 @@ func stunMappedIP(msg []byte) string {
 		off += 4 + (al+3)&^3
 	}
 	return ""
+}
+
+// Reasons a check failed. The apps show their own text for each of them.
+const (
+	CodeAuth    = "auth"    // the proxy rejected the login or password
+	CodeTimeout = "timeout" // no answer in time
+	CodeRefused = "refused" // nothing listens on that address and port
+	CodeDNS     = "dns"     // the proxy host name does not resolve
+	CodeReset   = "reset"   // the connection was cut half-way (wrong protocol, provider, another VPN)
+	CodeOffline = "offline" // this device has no route to the network
+	CodeBad     = "bad"     // the proxy answered something unexpected
+)
+
+// Classify turns the text of a failed check into one of the codes above.
+func Classify(text string) string {
+	t := strings.ToLower(text)
+	has := func(parts ...string) bool {
+		for _, p := range parts {
+			if strings.Contains(t, p) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	// some vendors answer a wrong password with 401 instead of 407
+	case has("answered 407", "answered 401", "authentication failed", "requires username/password", "no acceptable authentication"):
+		return CodeAuth
+	case has("timeout", "timed out", "deadline exceeded"):
+		return CodeTimeout
+	case has("network is unreachable", "no route to host", "network is down", "unreachable network", "unreachable host"):
+		return CodeOffline
+	case has("connect to proxy") && has("refused"):
+		return CodeRefused
+	case has("no such host", "cannot resolve"):
+		return CodeDNS
+	case has("reset", "eof", "broken pipe", "forcibly closed", "aborted"):
+		return CodeReset
+	}
+	return CodeBad
 }
 
 func shortErr(err error) string {
