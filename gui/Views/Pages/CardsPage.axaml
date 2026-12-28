@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ProxyBridge.GUI.ViewModels"
+             xmlns:i="using:ProxyBridge.GUI.Services"
+             xmlns:c="using:ProxyBridge.GUI.Controls"
+             x:Class="ProxyBridge.GUI.Views.Pages.CardsPage"
+             x:DataType="vm:MainWindowViewModel"
+             x:CompileBindings="True">
+
+    <UserControl.Styles>
+        <Style Selector="Border.block">
+            <Setter Property="Background" Value="#0A1020"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="28,24,28,26"/>
+        </Style>
+        <!-- the NEW pill of a new tool (the same as on the old SMS banner) -->
+        <Style Selector="Border.new">
+            <Setter Property="Background" Value="{StaticResource PbAccentBrush}"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.new > TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="TextBlock.brand">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="LetterSpacing" Value="1"/>
+            <Setter Property="Foreground" Value="#9DB3FF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.lead">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="LineHeight" Value="23"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource PbTextBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.line">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="LineHeight" Value="19"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource PbText2Brush}"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="LineHeight" Value="17"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource PbMutedBrush}"/>
+        </Style>
+        <!-- the square marker of an advantage line -->
+        <Style Selector="Border.mark">
+            <Setter Property="Width" Value="5"/>
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="Background" Value="{StaticResource PbAccentBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,7,12,0"/>
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <Grid RowDefinitions="Auto,Auto" Margin="28,22,20,22">
+
+            <!-- two ProxyBridge products as two equal columns: the card (cabinet on the site) and the number (in the program) -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,16,*">
+
+                <!-- ===================== Virtual card: opens the cabinet in the browser, signed in ===================== -->
+                <Border Grid.Column="0" Classes="block">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <StackPanel Grid.Row="0" Spacing="14">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                            <c:BrandMark Width="21" Height="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock Grid.Column="1" Classes="brand" Text="{i:Tr cards.block.brand}"/>
+                            <Border Grid.Column="2" Classes="new"><TextBlock Text="NEW"/></Border>
+                        </Grid>
+                            <TextBlock Classes="title" FontSize="30" TextWrapping="Wrap" Text="{i:Tr cards.block.title_caps}"/>
+                            <TextBlock Classes="lead" Text="{i:Tr cards.block.lead}"/>
+                            <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                                <StackPanel Spacing="9">
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr cards.block.adv1}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr cards.block.adv2}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr cards.block.adv3}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr cards.block.adv4}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr cards.block.adv5}"/></Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" IsVisible="{Binding Cards.HasPrices}">
+                                <TextBlock Classes="line" Foreground="{StaticResource PbTextBrush}" Text="{Binding Cards.PriceLine}"/>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Spacing="10" Margin="0,22,0,0">
+                            <Button Classes="pb primary" Height="46" HorizontalAlignment="Left"
+                                    IsEnabled="{Binding Cards.NotBusy}" Command="{Binding Cards.OpenCommand}">
+                                <StackPanel>
+                                    <TextBlock Text="{i:Tr cards.block.open}"/>
+                                    <c:Icon Data="{StaticResource IcoArrowUpRight}" Width="14" Height="14" StrokeThickness="1.6"/>
+                                </StackPanel>
+                            </Button>
+                            <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding Cards.IsBusy}"/>
+                            <Border Classes="notice warning" IsVisible="{Binding Cards.Status.HasText}">
+                                <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Cards.Status.Text}"/>
+                            </Border>
+                            <Button Classes="pb link" HorizontalAlignment="Left" IsVisible="{Binding Cards.ShowPlain}" Command="{Binding Cards.OpenPlainCommand}">
+                                <TextBlock FontSize="12.5" Text="{i:Tr sitelink.open_plain}"/>
+                            </Button>
+                            <TextBlock Classes="note" Text="{i:Tr cards.block.note}"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ===================== Number for an SMS code: works inside the program (SmsOverlay) ===================== -->
+                <Border Grid.Column="2" Classes="block">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <StackPanel Grid.Row="0" Spacing="14">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                            <c:BrandMark Width="21" Height="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock Grid.Column="1" Classes="brand" Text="{i:Tr sms.block.brand}"/>
+                            <Border Grid.Column="2" Classes="new"><TextBlock Text="NEW"/></Border>
+                        </Grid>
+                            <TextBlock Classes="title" FontSize="30" TextWrapping="Wrap" Text="{i:Tr sms.block.title_caps}"/>
+                            <TextBlock Classes="lead" Text="{i:Tr sms.block.lead}"/>
+                            <Border BorderBrush="{StaticResource PbLineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                                <StackPanel Spacing="9">
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr sms.block.adv1}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr sms.block.adv2}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr sms.block.adv3}"/></Grid>
+                                <Grid ColumnDefinitions="Auto,*"><Border Classes="mark"/><TextBlock Grid.Column="1" Classes="line" Text="{i:Tr sms.block.adv4}"/></Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Spacing="10" Margin="0,22,0,0">
+                            <Button Classes="pb primary" Height="46" HorizontalAlignment="Left" Command="{Binding Sms.OpenCommand}">
+                                <TextBlock Text="{i:Tr sms.entry_button}"/>
+                            </Button>
+                            <TextBlock Classes="note" Text="{i:Tr sms.block.note}"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ===================== The whole set: number, card, proxy, chat ===================== -->
+            <Border Grid.Row="1" Margin="0,16,0,0" Padding="28,20" CornerRadius="4" BorderThickness="1" BorderBrush="#8C2F5BFF">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Color="#292F5BFF" Offset="0"/>
+                        <GradientStop Color="#082F5BFF" Offset="0.7"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Classes="name" FontSize="20" TextWrapping="Wrap" Text="{i:Tr eco.title_caps}"/>
+                        <TextBlock Classes="mono" FontSize="12.5" LineHeight="20" TextWrapping="Wrap" Text="{i:Tr eco.text}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="24,0,0,0" VerticalAlignment="Center">
+                        <Button Classes="pb outline" Command="{Binding ShowStoreCommand}"><TextBlock Text="{i:Tr eco.store}"/></Button>
+                        <Button Classes="pb outline" Command="{Binding ShowAiCommand}"><TextBlock Text="ProxyBridge AI"/></Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

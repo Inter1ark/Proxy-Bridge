@@ -15,6 +15,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         ApplyCustomChrome(this, Root);
 
+        // six tabs: a window narrower than 1230 px gets the compact strip (smaller letters and gaps for every tab, no NEW pills)
+        void FitTabs() => Tabs.Classes.Set("compact", ClientSize.Width < 1230);
+        PropertyChanged += (_, e) => { if (e.Property == ClientSizeProperty) FitTabs(); };
+        FitTabs();
+
         this.Opened += (s, e) =>
         {
             if (DataContext is MainWindowViewModel vm)

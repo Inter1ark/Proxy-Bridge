@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ProxyBridge.GUI.ViewModels"
+             xmlns:i="using:ProxyBridge.GUI.Services"
+             xmlns:c="using:ProxyBridge.GUI.Controls"
+             x:Class="ProxyBridge.GUI.Views.Pages.AiPage"
+             x:DataType="vm:MainWindowViewModel"
+             x:CompileBindings="True">
+
+    <UserControl.Styles>
+        <Style Selector="Border.block">
+            <Setter Property="Background" Value="#0A1020"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PbLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="28,24,28,26"/>
+        </Style>
+        <!-- the NEW pill of a new tool (the same as on the old SMS banner) -->
+        <Style Selector="Border.new">
+            <Setter Property="Background" Value="{StaticResource PbAccentBrush}"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.new > TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="TextBlock.brand">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="LetterSpacing" Value="1"/>
+            <Setter Property="Foreground" Value="#9DB3FF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.lead">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="LineHeight" Value="23"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource PbTextBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.line">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="LineHeight" Value="19"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource PbText2Brush}"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontFamily" Value="{StaticResource PbMonoFont}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="LineHeight" Value="17"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource PbMutedBrush}"/>
+        </Style>
+        <!-- the square marker of an advantage line -->
+        <Style Selector="Border.mark">
+            <Setter Property="Width" Value="5"/>
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="Background" Value="{StaticResource PbAccentBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,7,12,0"/>
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,22,20,22" Spacing="16">
+
+            <!-- ===================== Hero: the chat lives on the site, the button opens it signed in ===================== -->
+            <Border Classes="block">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Color="#1F2F5BFF" Offset="0"/>
+                        <GradientStop Color="#0A1020" Offset="0.75"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <c:BrandMark Width="21" Height="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="1" Classes="brand" Text="{i:Tr ai.brand}"/>
+                        <Border Grid.Column="2" Classes="new"><TextBlock Text="NEW"/></Border>
+                    </Grid>
+                    <TextBlock Classes="title" FontSize="44" Text="PROXYBRIDGE AI"/>
+                    <TextBlock Classes="name" FontSize="22" TextWrapping="Wrap" Foreground="#9DB3FF" Text="{i:Tr ai.subtitle}"/>
+                    <TextBlock Classes="lead" MaxWidth="760" HorizontalAlignment="Left" Text="{i:Tr ai.lead}"/>
+                    <StackPanel Spacing="10" Margin="0,8,0,0">
+                        <Button Classes="pb primary" Height="48" HorizontalAlignment="Left"
+                                IsEnabled="{Binding Ai.NotBusy}" Command="{Binding Ai.OpenCommand}">
+                            <StackPanel>
+                                <TextBlock Text="{i:Tr ai.open}"/>
+                                <c:Icon Data="{StaticResource IcoArrowUpRight}" Width="14" Height="14" StrokeThickness="1.6"/>
+                            </StackPanel>
+                        </Button>
+                        <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Width="320" HorizontalAlignment="Left" IsVisible="{Binding Ai.IsBusy}"/>
+                        <Border Classes="notice warning" IsVisible="{Binding Ai.Status.HasText}">
+                            <TextBlock Classes="mono" FontSize="12" TextWrapping="Wrap" Text="{Binding Ai.Status.Text}"/>
+                        </Border>
+                        <Button Classes="pb link" HorizontalAlignment="Left" IsVisible="{Binding Ai.ShowPlain}" Command="{Binding Ai.OpenPlainCommand}">
+                            <TextBlock FontSize="12.5" Text="{i:Tr sitelink.open_plain}"/>
+                        </Button>
+                        <TextBlock Classes="note" Text="{i:Tr ai.note}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ===================== Advantages, two columns ===================== -->
+            <Border Classes="block" Padding="28,24,28,8">
+                <Grid ColumnDefinitions="*,28,*" RowDefinitions="Auto,Auto,Auto">
+                <Grid Grid.Column="0" Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+                    <Border Classes="mark" Margin="0,8,12,0"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{i:Tr ai.adv1_title}"/>
+                        <TextBlock Classes="line" Text="{i:Tr ai.adv1_text}"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Grid.Column="2" Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+                    <Border Classes="mark" Margin="0,8,12,0"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{i:Tr ai.adv2_title}"/>
+                        <TextBlock Classes="line" Text="{i:Tr ai.adv2_text}"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Grid.Column="0" Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+                    <Border Classes="mark" Margin="0,8,12,0"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{i:Tr ai.adv3_title}"/>
+                        <TextBlock Classes="line" Text="{i:Tr ai.adv3_text}"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Grid.Column="2" Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+                    <Border Classes="mark" Margin="0,8,12,0"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{i:Tr ai.adv4_title}"/>
+                        <TextBlock Classes="line" Text="{i:Tr ai.adv4_text}"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Grid.Column="0" Grid.Row="2" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+                    <Border Classes="mark" Margin="0,8,12,0"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{i:Tr ai.adv5_title}"/>
+                        <TextBlock Classes="line" Text="{i:Tr ai.adv5_text}"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Grid.Column="2" Grid.Row="2" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+                    <Border Classes="mark" Margin="0,8,12,0"/>
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{i:Tr ai.adv6_title}"/>
+                        <TextBlock Classes="line" Text="{i:Tr ai.adv6_text}"/>
+                    </StackPanel>
+                </Grid>
+                </Grid>
+            </Border>
+
+            <TextBlock Classes="line" Margin="2,0,0,0" Text="{i:Tr ai.bottom}"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

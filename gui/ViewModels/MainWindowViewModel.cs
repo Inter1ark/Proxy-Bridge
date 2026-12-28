@@ -96,7 +96,12 @@ public partial class MainWindowViewModel : ViewModelBase
         Store = new StoreViewModel(AddStoreProxy, HasEndpoint, () => _mainWindow);
         Providers = new ProvidersViewModel(AddProviderProxies, HasEndpoint);
         Sms = new SmsViewModel(() => _mainWindow);
+        SiteLinkService.ForgetOldSession();
+        Cards = new SiteLinkViewModel("cabinet", withCardPrices: true);
+        Ai = new SiteLinkViewModel("chat");
         ShowSettingsCommand = new RelayCommand(() => ShowPage(AppPage.Settings));
+        ShowCardsCommand = new RelayCommand(() => ShowPage(AppPage.Cards));
+        ShowAiCommand = new RelayCommand(() => ShowPage(AppPage.Ai));
 
         MainActionCommand = new RelayCommand(async () => await MainAction());
 
@@ -184,7 +189,13 @@ public partial class MainWindowViewModel : ViewModelBase
     public ProvidersViewModel Providers { get; }
     /// <summary>"Номер для SMS-кода" window on the store page.</summary>
     public SmsViewModel Sms { get; }
+    /// <summary>"Cards and numbers" page: the cards cabinet on the site, opened in the browser signed in.</summary>
+    public SiteLinkViewModel Cards { get; }
+    /// <summary>"ProxyBridge AI" page: the chat with neural networks on the site, opened the same way.</summary>
+    public SiteLinkViewModel Ai { get; }
     public ICommand ShowSettingsCommand { get; }
+    public ICommand ShowCardsCommand { get; }
+    public ICommand ShowAiCommand { get; }
     public ICommand MainActionCommand { get; }
     public ICommand AddRuleCommand { get; }
     public ICommand RemoveRuleCommand { get; }
@@ -264,6 +275,8 @@ public partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(IsProxiesPage));
             OnPropertyChanged(nameof(IsStorePage));
             OnPropertyChanged(nameof(IsSettingsPage));
+            OnPropertyChanged(nameof(IsCardsPage));
+            OnPropertyChanged(nameof(IsAiPage));
         }
     }
 
@@ -271,6 +284,8 @@ public partial class MainWindowViewModel : ViewModelBase
     public bool IsProxiesPage => _page == AppPage.Proxies;
     public bool IsStorePage => _page == AppPage.Store;
     public bool IsSettingsPage => _page == AppPage.Settings;
+    public bool IsCardsPage => _page == AppPage.Cards;
+    public bool IsAiPage => _page == AppPage.Ai;
 
     private void ShowPage(AppPage page)
     {
@@ -279,6 +294,7 @@ public partial class MainWindowViewModel : ViewModelBase
         foreach (var p in Proxies) p.IsEditing = false;
         Page = page;
         if (page == AppPage.Store) _ = Store.OnShownAsync();
+        if (page == AppPage.Cards) _ = Cards.OnShownAsync();      // the price line only; the browser opens by the button
         if (page == AppPage.Settings) _ = RefreshDevicesAsync();
     }
 

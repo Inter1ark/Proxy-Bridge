@@ -37,7 +37,8 @@
 
                     <Border Grid.Column="1" Classes="vline"/>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="28,0,0,0">
+                    <!-- six tabs: below 1230 px of window width the strip gets the "compact" class (MainWindow.axaml.cs); the NEW pills show in the wide strip only -->
+                    <StackPanel x:Name="Tabs" Classes="tabs" Grid.Column="2" Orientation="Horizontal" Margin="28,0,0,0">
                         <Button Classes="tab" Classes.active="{Binding IsHomePage}"
                                 Command="{Binding ShowHomeCommand}"
                                 AutomationProperties.AutomationId="NavHome">
@@ -57,6 +58,22 @@
                                 Command="{Binding ShowSettingsCommand}"
                                 AutomationProperties.AutomationId="NavSettings">
                             <TextBlock Text="{i:Tr tab.settings}"/>
+                        </Button>
+                        <Button Classes="tab" Classes.active="{Binding IsCardsPage}"
+                                Command="{Binding ShowCardsCommand}"
+                                AutomationProperties.AutomationId="NavCards">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{i:Tr tab.cards}"/>
+                                <Border Classes="tabnew"><TextBlock Text="NEW"/></Border>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="tab" Classes.active="{Binding IsAiPage}"
+                                Command="{Binding ShowAiCommand}"
+                                AutomationProperties.AutomationId="NavAi">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{i:Tr tab.ai}"/>
+                                <Border Classes="tabnew"><TextBlock Text="NEW"/></Border>
+                            </StackPanel>
                         </Button>
                     </StackPanel>
 
@@ -91,6 +108,8 @@
                 <p:ProxiesPage IsVisible="{Binding IsProxiesPage}"/>
                 <p:StorePage IsVisible="{Binding IsStorePage}"/>
                 <p:SettingsPage IsVisible="{Binding IsSettingsPage}"/>
+                <p:CardsPage IsVisible="{Binding IsCardsPage}"/>
+                <p:AiPage IsVisible="{Binding IsAiPage}"/>
             </Panel>
 
             <!-- ================= Footer ================= -->
@@ -114,7 +133,7 @@
 
             <!-- ================= Proxy providers (over everything below the title bar) ================= -->
             <v:ProvidersOverlay Grid.Row="1" Grid.RowSpan="3"/>
-            <!-- ================= Numbers for SMS codes (store page) ================= -->
+            <!-- ================= Numbers for SMS codes (cards and numbers page) ================= -->
             <v:SmsOverlay Grid.Row="1" Grid.RowSpan="3"/>
         </Grid>
     </Border>
